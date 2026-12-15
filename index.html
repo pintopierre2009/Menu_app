@@ -96,10 +96,21 @@ const RAW=[
 ['Gratin de légumes & pommes de terre','vegetal','lactose','Fromage râpé:40:p;Pommes de terre:200:f;Courgettes & aubergines:200:l'],
 ['Buddha bowl patate douce, edamame & avocat','vegetal','soja','Edamame:80:p;Patate douce:180:f;Chou rouge & carottes:150:l;Avocat:50:x'],
 ['Poêlée de légumes, boulgour & houmous','vegetal','gluten,sésame','Houmous:60:p;Boulgour (cru):70:f;Poêlée de légumes:200:l'],
-['Riz sauté aux légumes & cacahuètes','vegetal','arachide','Cacahuètes:30:p;Riz basmati:75:f;Poêlée de légumes:200:l']];
-const DISHES=RAW.map(([n,c,a,i])=>{const ing=i.split(';').map(s=>{const[x,q,r]=s.split(':');return{n:x,q:parseFloat(q),u:q.endsWith('u')?'pce':'g',r}});return{n,c,alg:a?a.split(','):[],ing,t:(n+' '+ing.map(g=>g.n).join(' ')).toLowerCase()}});
-const DESSERTS=[['Fruit de saison',''],['Yaourt nature','lactose'],['Compote sans sucre ajouté',''],['Fromage blanc & fruits rouges','lactose'],['Salade de fruits frais',''],['Amandes & clémentine','fruits à coque']].map(([n,a])=>({n,alg:a?[a]:[],t:n.toLowerCase()}));
-const ALG=[['gluten','Gluten'],['lactose','Lactose'],['oeuf','Œuf'],['poisson','Poisson'],['crustacé','Crustacés'],['arachide','Arachide'],['fruits à coque','Fruits à coque'],['soja','Soja'],['sésame','Sésame']];
+['Riz sauté aux légumes & cacahuètes','vegetal','arachide','Cacahuètes:30:p;Riz basmati:75:f;Poêlée de légumes:200:l'],
+['Sardines grillées, pommes de terre & haricots verts','poisson','poisson','Sardines:130:p;Pommes de terre:200:f;Haricots verts:150:l','omega3,calcium'],
+['Maquereau au four, quinoa & fenouil','poisson','poisson','Filet de maquereau:120:p;Quinoa (cru):70:f;Fenouil:150:l','omega3'],
+['Saumon à l’aneth, boulgour & épinards','poisson','poisson,gluten','Pavé de saumon:120:p;Boulgour (cru):70:f;Épinards:150:l','omega3,fer'],
+['Truite aux amandes, riz & haricots verts','poisson','poisson,fruits à coque,amande','Filet de truite:120:p;Riz basmati:75:f;Haricots verts:150:l;Amandes effilées:15:x','omega3,calcium'],
+['Bœuf haché bien cuit, lentilles & brocolis','viande','','Bœuf haché 5 %:120:p;Lentilles vertes (crues):60:f;Brocolis:150:l','fer,calcium'],
+['Boulettes d’agneau, semoule & épinards','viande','gluten','Agneau haché:120:p;Semoule (crue):70:f;Épinards:150:l','fer'],
+['Salade tiède de pois chiches, épinards & œuf dur','oeuf','oeuf,gluten','Pois chiches cuits:90:p;Œufs:2u:p;Pain complet:50:f;Épinards:100:l','fer'],
+['Gratin de brocolis & pommes de terre au fromage','vegetal','lactose','Fromage râpé:50:p;Pommes de terre:200:f;Brocolis:200:l','calcium'],
+['Salade de lentilles, quinoa, épinards & noix','legumes','fruits à coque','Lentilles vertes (crues):70:p;Quinoa (cru):50:f;Épinards & carottes:150:l;Noix:20:x','fer,omega3']];
+const TAGS={'Saumon, riz & brocolis':'omega3','Truite, boulgour & haricots verts':'omega3','Bœuf haché, patate douce & épinards':'fer','Dahl de lentilles corail, riz & épinards':'fer','Chili sin carne, riz & avocat':'fer','Tofu sauté, riz complet & légumes':'calcium','Gratin de légumes & pommes de terre':'calcium'};
+const TAGL={fer:'Riche en fer',calcium:'Riche en calcium',omega3:'Riche en oméga-3'};
+const DISHES=RAW.map(([n,c,a,i,g])=>{const ing=i.split(';').map(s=>{const[x,q,r]=s.split(':');return{n:x,q:parseFloat(q),u:q.endsWith('u')?'pce':'g',r}});return{n,c,tags:(g||TAGS[n]||'').split(',').filter(Boolean),alg:a?a.split(','):[],ing,t:(n+' '+ing.map(g=>g.n).join(' ')).toLowerCase()}});
+const DESSERTS=[['Fruit de saison',''],['Yaourt nature','lactose'],['Compote sans sucre ajouté',''],['Fromage blanc & fruits rouges','lactose'],['Salade de fruits frais',''],['Amandes & clémentine','fruits à coque,amande']].map(([n,a])=>({n,alg:a?a.split(','):[],t:n.toLowerCase()}));
+const ALG=[['gluten','Gluten'],['lactose','Lactose'],['oeuf','Œuf'],['poisson','Poisson'],['crustacé','Crustacés'],['arachide','Arachide'],['fruits à coque','Fruits à coque'],['amande','Amandes'],['soja','Soja'],['sésame','Sésame']];
 const DIETS={omni:'Sans régime particulier',pesc:'Pescétarien',vege:'Végétarien',vegan:'Végétalien'};
 const PORT={'1':'Adulte','0.6':'Enfant','0.8':'Petit appétit','1.3':'Grand appétit'};
 const CYC=['legumes','poisson','volaille','vegetal','oeuf','viande','poisson','legumes','volaille','vegetal','oeuf','poisson','legumes','viande'];
@@ -111,20 +122,21 @@ const sb=window.supabase?window.supabase.createClient(SB_URL,SB_KEY):null;
 let user=null,authMode='in',authMsg='',profiles=[];
 let group=store.get('menus-groupe',{n:2,sel:[]});
 let tab='menu',days=5,meals=null,pool=[],err='',msg='',confirmId=null;
-const toP=r=>({id:r.id,name:r.name,diet:r.diet,alg:r.alg||[],ex:r.ex||'',portion:Number(r.portion)});
+const toP=r=>({id:r.id,name:r.name,diet:r.diet,alg:r.alg||[],ex:r.ex||'',portion:Number(r.portion),grossesse:!!r.grossesse});
 async function loadProfiles(){
   let {data,error}=await sb.from('profils').select('*').order('created_at');
   if(error){err='Chargement impossible : '+error.message;return}
-  if(!data.length){await sb.from('profils').insert([{name:'Adulte',portion:1},{name:'Enfant',portion:0.6}]);({data}=await sb.from('profils').select('*').order('created_at'))}
+  if(!data.length){await sb.from('profils').insert([{name:'Adulte',portion:1},{name:'Enfant',portion:0.6},{name:'Femme enceinte',portion:1,grossesse:true}]);({data}=await sb.from('profils').select('*').order('created_at'))}
   profiles=(data||[]).map(toP);
 }
-let draft={id:null,name:'',diet:'omni',alg:[],ex:'',portion:1};
+let draft={id:null,name:'',diet:'omni',alg:[],ex:'',portion:1,grossesse:false};
 const saveG=()=>store.set('menus-groupe',group);
 const prof=id=>profiles.find(p=>p.id===id)||profiles[0];
 const people=()=>Array.from({length:group.n},(_,i)=>prof(group.sel[i]));
 const exList=p=>p.ex.toLowerCase().split(',').map(s=>s.trim()).filter(Boolean);
 function dietOK(d,x){return x==='omni'||(x==='pesc'&&!['viande','volaille'].includes(d.c))||(x==='vege'&&['legumes','vegetal','oeuf'].includes(d.c))||(x==='vegan'&&['legumes','vegetal'].includes(d.c)&&!d.alg.some(a=>['oeuf','lactose'].includes(a)))}
-const ok=(d,p)=>dietOK(d,p.diet)&&!p.alg.some(a=>d.alg.includes(a))&&!exList(p).some(x=>d.t.includes(x));
+const PREG_NO=/(sushi|tartare|carpaccio|saumon fumé|foie|espadon|requin|jambon cru|saucisson|lait cru)/;
+const ok=(d,p)=>dietOK(d,p.diet)&&!(p.grossesse&&PREG_NO.test(d.t))&&!p.alg.some(a=>d.alg.includes(a))&&!exList(p).some(x=>d.t.includes(x));
 const okDessert=(d,p)=>!p.alg.some(a=>d.alg.includes(a))&&!(p.diet==='vegan'&&d.alg.includes('lactose'))&&!exList(p).some(x=>d.t.includes(x));
 const pick=a=>a[Math.floor(Math.random()*a.length)];
 const uniq=()=>[...new Set(people().map(p=>p.id))].map(prof);
@@ -132,12 +144,12 @@ function dessert(ps,prev){const c=DESSERTS.filter(d=>ps.every(p=>okDessert(d,p))
 function generate(){
   const ps=uniq();pool=DISHES.filter(d=>ps.every(p=>ok(d,p)));err='';
   if(!pool.length){meals=null;err='Aucun plat de la base ne convient à tous les profils sélectionnés. Assouplissez un profil ou composez des groupes plus petits.';return}
-  const used=new Set(),off=Math.floor(Math.random()*CYC.length);meals=[];let prev='';
+  const gp=ps.some(p=>p.grossesse),used=new Set(),off=Math.floor(Math.random()*CYC.length);meals=[];let prev='';
   for(let k=0;k<days*2;k++){
     const c=CYC[(off+k)%CYC.length];let cand=pool.filter(d=>!used.has(d.n)&&d.c===c);
     if(!cand.length)cand=pool.filter(d=>!used.has(d.n));
     if(!cand.length){used.clear();cand=pool.filter(d=>d.c===c);if(!cand.length)cand=pool}
-    const d=pick(cand);used.add(d.n);prev=dessert(ps,prev);meals.push({d,ds:prev});
+    const pf=cand.filter(x=>x.tags.length);if(gp&&pf.length&&Math.random()<0.7)cand=pf;const d=pick(cand);used.add(d.n);prev=dessert(ps,prev);meals.push({d,ds:prev});
   }
 }
 function swap(k){
@@ -161,20 +173,22 @@ function shopping(){
 function menuView(){
   if(!profiles.length)return `<div class="card alert">Créez d’abord un profil alimentaire dans l’onglet « Profils ».</div>`;
   const rows=people().map((p,i)=>`<li><label for="pp${i}">Personne ${i+1}</label><select id="pp${i}" data-person="${i}">${profiles.map(x=>`<option value="${x.id}"${x.id===p.id?' selected':''}>${esc(x.name)}</option>`).join('')}</select></li>`).join('');
+  const preg=people().some(p=>p.grossesse);
   let out=`<section class="card"><div class="grid2"><div><h2>Qui est à table ?</h2><div class="stepper"><button data-act="dec" aria-label="Une personne de moins">−</button><output aria-live="polite">${group.n}</output><button data-act="inc" aria-label="Une personne de plus">+</button><span>${group.n>1?'personnes':'personne'}</span></div><ul class="people">${rows}</ul></div>
   <div><h2>Combien de jours ?</h2><div class="seg">${[3,5,7].map(v=>`<button data-act="days" data-v="${v}" aria-pressed="${v===days}">${v} jours</button>`).join('')}</div>
   <p class="note">Les plats retenus conviennent à tous les profils choisis. Les quantités s’adaptent aux portions.</p><button class="btn primary" data-act="gen">${meals?'Générer un nouveau menu':'Générer le menu'}</button></div></div></section>`;
+  if(people().some(p=>p.grossesse))out+=`<div class="card alert"><strong>Précautions pendant la grossesse</strong><br>Ce menu ne contient ni viande ni poisson cru, ni charcuterie crue, ni poisson fumé, ni foie. Les viandes, poissons, crustacés et œufs sont à cuire à cœur. Pensez aussi à bien laver les légumes et les fruits, à éviter les fromages au lait cru, les graines germées crues, les gros poissons prédateurs (espadon, requin) et l’alcool. Ces repères généraux ne remplacent pas l’avis de votre médecin ou de votre sage-femme.</div>`;
   if(err)out+=`<div class="card alert" role="alert">${esc(err)}</div>`;
   if(meals){
     out+=`<h2>Menu pour ${group.n} ${group.n>1?'personnes':'personne'}</h2><div class="legend"><span><i style="background:var(--p)"></i>Protéines</span><span><i style="background:var(--f)"></i>Féculents</span><span><i style="background:var(--l)"></i>Légumes</span><span>La barre montre la composition de l’assiette.</span></div><div class="days">`;
-    for(let j=0;j<days;j++)out+=`<article class="day"><h3>Jour ${j+1}</h3>`+[0,1].map(h=>{const k=j*2+h,m=meals[k];return `<div class="meal"><div class="mh"><span>${h?'Dîner':'Déjeuner'}</span><button class="btn small" data-act="swap" data-k="${k}" aria-label="Changer ${h?'le dîner':'le déjeuner'} du jour ${j+1}">Changer</button></div><p class="dn">${esc(m.d.n)}</p>${bar(m.d)}${m.ds?`<p class="ds">Dessert : ${esc(m.ds)}</p>`:''}</div>`}).join('')+`</article>`;
+    for(let j=0;j<days;j++)out+=`<article class="day"><h3>Jour ${j+1}</h3>`+[0,1].map(h=>{const k=j*2+h,m=meals[k];return `<div class="meal"><div class="mh"><span>${h?'Dîner':'Déjeuner'}</span><button class="btn small" data-act="swap" data-k="${k}" aria-label="Changer ${h?'le dîner':'le déjeuner'} du jour ${j+1}">Changer</button></div><p class="dn">${esc(m.d.n)}</p>${bar(m.d)}${m.d.tags.length?`<p class="ds">${m.d.tags.map(t=>TAGL[t]).join(', ')}</p>`:''}${preg&&['viande','volaille','poisson','oeuf'].includes(m.d.c)?'<p class="ds">À cuire à cœur (grossesse)</p>':''}${m.ds?`<p class="ds">Dessert : ${esc(m.ds)}</p>`:''}</div>`}).join('')+`</article>`;
     out+=`</div><section class="card shop" style="margin-top:18px"><h2>Liste de courses</h2>${shopping()}</section>`;
   }
   return out;
 }
 function profView(){
   const d=draft;
-  const list=profiles.length?profiles.map(p=>{const bits=[DIETS[p.diet],...p.alg.map(a=>'sans '+(ALG.find(x=>x[0]===a)||[a,a])[1].toLowerCase()),p.ex?'exclut : '+p.ex:'',PORT[p.portion]||'portion personnalisée'].filter(Boolean);
+  const list=profiles.length?profiles.map(p=>{const bits=[DIETS[p.diet],...p.alg.map(a=>'sans '+(ALG.find(x=>x[0]===a)||[a,a])[1].toLowerCase()),p.ex?'exclut : '+p.ex:'',PORT[p.portion]||'portion personnalisée',p.grossesse?'précautions grossesse':''].filter(Boolean);
     return `<div class="prof"><div><strong>${esc(p.name)}</strong><p>${esc(bits.join(', '))}</p></div><div><button class="btn small" data-act="edit" data-id="${p.id}">Modifier</button><button class="btn small" data-act="del" data-id="${p.id}">${confirmId===p.id?'Confirmer':'Supprimer'}</button></div></div>`}).join(''):'<p class="note">Aucun profil pour l’instant. Créez le premier avec le formulaire.</p>';
   return `<div class="grid2"><section class="card"><h2>${d.id?'Modifier le profil':'Nouveau profil'}</h2>
   <div class="field"><label for="f-name">Nom du profil</label><input type="text" id="f-name" value="${esc(d.name)}" placeholder="Ex. Léa, Papa, Invités"></div>
@@ -182,6 +196,7 @@ function profView(){
   <fieldset><legend class="field" style="font-weight:600;margin-bottom:6px">Allergies et intolérances</legend><div class="chips">${ALG.map(([k,v])=>`<label><input type="checkbox" data-alg="${k}"${d.alg.includes(k)?' checked':''}>${v}</label>`).join('')}</div></fieldset>
   <div class="field"><label for="f-ex">Aliments à éviter (séparés par des virgules)</label><input type="text" id="f-ex" value="${esc(d.ex)}" placeholder="Ex. champignons, brocolis"></div>
   <div class="field"><label for="f-por">Taille des portions</label><select id="f-por">${Object.entries(PORT).map(([k,v])=>`<option value="${k}"${String(d.portion)===k?' selected':''}>${v}</option>`).join('')}</select></div>
+  <div class="field chips"><label><input type="checkbox" id="f-preg"${d.grossesse?' checked':''}>Grossesse : appliquer les précautions alimentaires</label></div>
   <button class="btn primary" data-act="saveP">Enregistrer le profil</button>${d.id?' <button class="btn" data-act="cancel">Annuler</button>':''}<span class="ok" role="status">${msg}</span></section>
   <section class="card"><h2>Profils enregistrés</h2>${list}</section></div>`;
 }
@@ -218,17 +233,17 @@ document.addEventListener('click',async e=>{
   else if(a==='gen')generate();
   else if(a==='swap')swap(+b.dataset.k);
   else if(a==='edit'){const p=prof(b.dataset.id);draft={...p,alg:[...p.alg]};msg='';confirmId=null}
-  else if(a==='cancel'){draft={id:null,name:'',diet:'omni',alg:[],ex:'',portion:1};msg=''}
-  else if(a==='del'){if(confirmId!==b.dataset.id)confirmId=b.dataset.id;else{const {error}=await sb.from('profils').delete().eq('id',b.dataset.id);if(error){msg='Suppression impossible : '+error.message;confirmId=null;render();return}profiles=profiles.filter(p=>p.id!==b.dataset.id);confirmId=null;meals=null;if(draft.id===b.dataset.id)draft={id:null,name:'',diet:'omni',alg:[],ex:'',portion:1};if(profiles.length)group.sel=group.sel.map(s=>prof(s).id);saveG()}}
+  else if(a==='cancel'){draft={id:null,name:'',diet:'omni',alg:[],ex:'',portion:1,grossesse:false};msg=''}
+  else if(a==='del'){if(confirmId!==b.dataset.id)confirmId=b.dataset.id;else{const {error}=await sb.from('profils').delete().eq('id',b.dataset.id);if(error){msg='Suppression impossible : '+error.message;confirmId=null;render();return}profiles=profiles.filter(p=>p.id!==b.dataset.id);confirmId=null;meals=null;if(draft.id===b.dataset.id)draft={id:null,name:'',diet:'omni',alg:[],ex:'',portion:1,grossesse:false};if(profiles.length)group.sel=group.sel.map(s=>prof(s).id);saveG()}}
   else if(a==='saveP'){
     draft.name=$('#f-name').value.trim();draft.ex=$('#f-ex').value.trim();
     if(!draft.name){$('#f-name').focus();msg='Donnez un nom au profil.';render();return}
-    const row={name:draft.name,diet:draft.diet,alg:draft.alg,ex:draft.ex,portion:+draft.portion};
+    const row={name:draft.name,diet:draft.diet,alg:draft.alg,ex:draft.ex,portion:+draft.portion,grossesse:!!draft.grossesse};
     const q=draft.id?sb.from('profils').update(row).eq('id',draft.id):sb.from('profils').insert(row);
     const {data,error}=await q.select().single();
     if(error){msg='Enregistrement impossible : '+error.message;render();return}
     const p=toP(data);profiles=draft.id?profiles.map(x=>x.id===p.id?p:x):[...profiles,p];meals=null;
-    draft={id:null,name:'',diet:'omni',alg:[],ex:'',portion:1};msg='Profil enregistré.';
+    draft={id:null,name:'',diet:'omni',alg:[],ex:'',portion:1,grossesse:false};msg='Profil enregistré.';
   }
   render();
 });
@@ -238,6 +253,7 @@ document.addEventListener('change',e=>{
   else if(t.dataset.alg){const k=t.dataset.alg;draft.alg=t.checked?[...draft.alg,k]:draft.alg.filter(x=>x!==k)}
   else if(t.id==='f-diet')draft.diet=t.value;
   else if(t.id==='f-por')draft.portion=+t.value;
+  else if(t.id==='f-preg')draft.grossesse=t.checked;
 });
 document.addEventListener('input',e=>{if(e.target.id==='f-name')draft.name=e.target.value;if(e.target.id==='f-ex')draft.ex=e.target.value});
 document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.id==='a-pass')document.querySelector('[data-act=auth]').click()});
