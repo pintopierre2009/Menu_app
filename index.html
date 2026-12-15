@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Menus équilibrés</title>
-<meta name="claude:search" content="Application de planification de repas : on choisit le nombre de personnes, on attribue à chacune un profil alimentaire enregistré (régime, allergies, portions) et l’outil génère un menu équilibré sur 3, 5 ou 7 jours avec une liste de courses modifiable, exportable vers Google Keep. On peut importer ses propres recettes depuis une URL (Marmiton, 750g…). Proche d’un planificateur de menus hebdomadaires ou d’un meal planner.">
+<meta name="claude:search" content="Application de planification de repas : on choisit le nombre de personnes, on attribue à chacune un profil alimentaire enregistré (régime, allergies, portions) et l’outil génère un menu équilibré de 1 à 7 jours, avec les repas choisis (petit-déjeuner, déjeuner, collation, dîner), avec une liste de courses modifiable, exportable vers Google Keep. On peut importer ses propres recettes depuis une URL (Marmiton, 750g…). Proche d’un planificateur de menus hebdomadaires ou d’un meal planner.">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@500;700&family=Figtree:wght@400;500;600&display=swap">
 <style>
@@ -145,6 +145,33 @@ const TAGS={'Saumon, riz & brocolis':'omega3','Truite, boulgour & haricots verts
 const TAGL={fer:'Riche en fer',calcium:'Riche en calcium',omega3:'Riche en oméga-3'};
 const mkDish=o=>({...o,t:(o.n+' '+o.ing.map(g=>g.n).join(' ')).toLowerCase()});
 const BASE=RAW.map(([n,c,a,i,g])=>mkDish({n,c,tags:(g||TAGS[n]||'').split(',').filter(Boolean),alg:a?a.split(','):[],ing:i.split(';').map(s=>{const[x,q,r]=s.split(':');return{n:x,q:parseFloat(q),u:q.endsWith('u')?'pce':'g',r}})}));
+// Petits-déjeuners et collations (quantités pour une personne, produits laitiers pasteurisés, œufs bien cuits).
+const mkLight=rows=>rows.map(([n,c,a,i,g])=>mkDish({n,c,tags:(g||'').split(',').filter(Boolean),alg:a?a.split(','):[],ing:i.split(';').map(s=>{const[x,q,r]=s.split(':');return{n:x,q:parseFloat(q),u:q.endsWith('u')?'pce':'g',r}})}));
+const BRK=mkLight([
+['Tartines de pain complet beurrées, yaourt nature & kiwi','vegetal','gluten,lactose','Pain complet:60:f;Beurre:10:x;Yaourt nature:125:p;Kiwi:1u:x','calcium'],
+['Porridge d’avoine au lait & banane','vegetal','gluten,lactose','Flocons d’avoine:50:f;Lait demi-écrémé:200:p;Banane:1u:x','calcium'],
+['Fromage blanc, muesli & fruits rouges','vegetal','gluten,lactose,fruits à coque','Fromage blanc:100:p;Muesli sans sucre ajouté:40:f;Fruits rouges:80:x','calcium'],
+['Œufs brouillés bien cuits, pain complet & orange','oeuf','oeuf,gluten','Œufs:2u:p;Pain complet:60:f;Orange:1u:x','fer'],
+['Yaourt grec, granola & pomme','vegetal','lactose,gluten,fruits à coque','Yaourt grec:150:p;Granola:40:f;Pomme:1u:x','calcium'],
+['Tartines à la purée d’amande, banane & boisson à l’avoine','vegetal','gluten,fruits à coque,amande','Pain complet:60:f;Purée d’amande:15:p;Banane:1u:x;Boisson à l’avoine enrichie en calcium:200:x','calcium'],
+['Flocons d’avoine, compote & noix','vegetal','gluten,fruits à coque','Flocons d’avoine:50:f;Noix:15:p;Compote sans sucre ajouté:100:x;Boisson à l’avoine enrichie en calcium:150:x','omega3'],
+['Tartines de pain complet, confiture & orange pressée','vegetal','gluten','Pain complet:70:f;Confiture:20:x;Orange:2u:x']]);
+const SNK=mkLight([
+['Yaourt nature & amandes','vegetal','lactose,fruits à coque,amande','Yaourt nature:125:p;Amandes:20:x','calcium'],
+['Pomme & morceau de comté','vegetal','lactose','Comté:30:p;Pomme:1u:x','calcium'],
+['Fromage blanc & fruits rouges','vegetal','lactose','Fromage blanc:100:p;Fruits rouges:80:x','calcium'],
+['Pain complet & banane','vegetal','gluten','Pain complet:40:f;Banane:1u:x'],
+['Houmous & bâtonnets de carottes','legumes','sésame','Houmous:50:p;Carottes:100:l','fer'],
+['Compote & galettes de riz','vegetal','','Compote sans sucre ajouté:100:x;Galettes de riz:20:f'],
+['Abricots secs & noix','vegetal','fruits à coque','Abricots secs:30:x;Noix:15:p','fer,omega3'],
+['Smoothie lait, banane & flocons d’avoine','vegetal','lactose,gluten','Lait demi-écrémé:200:p;Banane:1u:x;Flocons d’avoine:20:f','calcium']]);
+// Repas proposés dans la journée, dans l’ordre d’affichage. « main » : plat complet avec dessert.
+const SLOTS=[{k:'pdj',l:'Petit-déjeuner',le:'le petit-déjeuner',list:()=>BRK},{k:'dej',l:'Déjeuner',le:'le déjeuner',main:true},{k:'col',l:'Collation',le:'la collation',list:()=>SNK},{k:'din',l:'Dîner',le:'le dîner',main:true}];
+const slotOf=k=>SLOTS.find(s=>s.k===k)||SLOTS[1];
+const slotList=k=>{const s=slotOf(k);return s.main?DISHES:s.list()};
+const slotNames=ks=>ks.map(k=>slotOf(k).l.toLowerCase()).join(', ');
+// Repas d’un menu sauvegardé : ceux d’avant le choix des repas n’ont pas de créneau (déjeuner puis dîner).
+const savedSlots=ms=>ms.length&&ms.every(m=>m.s)?[...new Set(ms.map(m=>m.s))]:['dej','din'];
 let DISHES=BASE,mine=[],myRows=[];
 const recToDish=r=>mkDish({id:r.id,mine:true,url:r.source_url||'',n:r.name,c:r.cat,tags:[],alg:r.alg||[],ing:(r.ing||[]).map(i=>({n:String(i.n||''),q:Number(i.q)||0,u:i.u==='pce'?'pce':'g',r:['p','f','l','x'].includes(i.r)?i.r:'x'}))});
 function setMine(rows){myRows=rows;mine=rows.map(recToDish);DISHES=BASE.concat(mine)}
@@ -211,7 +238,8 @@ let user=null,authMode='in',authMsg='',profiles=[];
 let group=store.get('menus-groupe',{n:2,sel:[]});
 let rd=null,rurl='',rmsg='',rbusy=false,shop=null,shopKey='',extras=[],shopMsg='';
 let saved=[],savedErr='',savedOpen=null,savedMsg='',menuName='',saveMsg='';
-let dq='',dcat='all',dprof='',tab='menu',days=5,meals=null,pool=[],err='',msg='',confirmId=null;
+let opts=store.get('menus-options',{days:5,slots:['dej','din']});
+let dq='',dcat='all',dprof='',tab='menu',days=Math.min(7,Math.max(1,+opts.days||5)),slots=SLOTS.map(x=>x.k).filter(k=>(opts.slots||[]).includes(k)),meals=null,pool=[],err='',msg='',confirmId=null;
 const toP=r=>({id:r.id,name:r.name,diet:r.diet,alg:r.alg||[],ex:r.ex||'',portion:Number(r.portion),grossesse:!!r.grossesse});
 async function loadProfiles(){
   let {data,error}=await sb.from('profils').select('*').order('created_at');
@@ -221,6 +249,8 @@ async function loadProfiles(){
 }
 let draft={id:null,name:'',diet:'omni',alg:[],ex:'',portion:1,grossesse:false};
 const saveG=()=>store.set('menus-groupe',group);
+if(!slots.length)slots=['dej','din'];
+const saveO=()=>store.set('menus-options',{days,slots});
 const prof=id=>profiles.find(p=>p.id===id)||profiles[0];
 const people=()=>Array.from({length:group.n},(_,i)=>prof(group.sel[i]));
 const exList=p=>p.ex.toLowerCase().split(',').map(s=>s.trim()).filter(Boolean);
@@ -234,22 +264,27 @@ const pick=a=>a[Math.floor(Math.random()*a.length)];
 const uniq=()=>[...new Set(people().map(p=>p.id))].map(prof);
 function dessert(ps,prev){const c=DESSERTS.filter(d=>ps.every(p=>okDessert(d,p))&&d.n!==prev);return c.length?pick(c).n:''}
 function generate(){
-  const ps=uniq();pool=DISHES.filter(d=>ps.every(p=>ok(d,p)));err='';
-  if(!pool.length){meals=null;err='Aucun plat de la base ne convient à tous les profils sélectionnés. Assouplissez un profil ou composez des groupes plus petits.';return}
-  const gp=ps.some(isPreg),used=new Set(),off=Math.floor(Math.random()*CYC.length);meals=[];let prev='';
-  for(let k=0;k<days*2;k++){
-    const c=CYC[(off+k)%CYC.length];let cand=pool.filter(d=>!used.has(d.n)&&d.c===c);
+  const ps=uniq();pool=DISHES.filter(d=>ps.every(p=>ok(d,p)));err='';meals=null;
+  if(!pool.length&&slots.some(k=>slotOf(k).main)){err='Aucun plat de la base ne convient à tous les profils sélectionnés. Assouplissez un profil ou composez des groupes plus petits.';return}
+  const light={};
+  for(const k of slots)if(!slotOf(k).main){light[k]=slotOf(k).list().filter(d=>ps.every(p=>ok(d,p)));if(!light[k].length){err=`Aucun choix de ${slotOf(k).l.toLowerCase()} ne convient à tous les profils sélectionnés. Retirez ce repas ou assouplissez un profil.`;return}}
+  const gp=ps.some(isPreg),used=new Set(),off=Math.floor(Math.random()*CYC.length),res=[];let prev='',n=0;
+  for(let j=0;j<days;j++)for(const s of slots){
+    if(!slotOf(s).main){const l=light[s];let cand=l.filter(d=>!used.has(d.n));if(!cand.length){l.forEach(d=>used.delete(d.n));cand=l}const d=pick(cand);used.add(d.n);res.push({d,ds:'',s});continue}
+    const c=CYC[(off+n++)%CYC.length];let cand=pool.filter(d=>!used.has(d.n)&&d.c===c);
     if(!cand.length)cand=pool.filter(d=>!used.has(d.n));
-    if(!cand.length){used.clear();cand=pool.filter(d=>d.c===c);if(!cand.length)cand=pool}
-    const pf=cand.filter(x=>x.tags.length);if(gp&&pf.length&&Math.random()<0.7)cand=pf;const d=pick(cand);used.add(d.n);prev=dessert(ps,prev);meals.push({d,ds:prev});
+    if(!cand.length){pool.forEach(d=>used.delete(d.n));cand=pool.filter(d=>d.c===c);if(!cand.length)cand=pool}
+    const pf=cand.filter(x=>x.tags.length);if(gp&&pf.length&&Math.random()<0.7)cand=pf;const d=pick(cand);used.add(d.n);prev=dessert(ps,prev);res.push({d,ds:prev,s});
   }
+  meals=res;
 }
 function swap(k){
-  const names=new Set(meals.map(m=>m.d.n)),cur=meals[k].d;
-  let c=pool.filter(d=>!names.has(d.n)&&d.c===cur.c);
-  if(!c.length)c=pool.filter(d=>!names.has(d.n));
-  if(!c.length)c=pool.filter(d=>d.n!==cur.n);
-  if(c.length)meals[k]={d:pick(c),ds:dessert(uniq(),meals[k].ds)};
+  const cur=meals[k],sl=slotOf(cur.s),ps=uniq(),src=sl.main?pool:sl.list().filter(d=>ps.every(p=>ok(d,p)));
+  const names=new Set(meals.map(m=>m.d.n));
+  let c=src.filter(d=>!names.has(d.n)&&d.c===cur.d.c);
+  if(!c.length)c=src.filter(d=>!names.has(d.n));
+  if(!c.length)c=src.filter(d=>d.n!==cur.d.n);
+  if(c.length)meals[k]={d:pick(c),ds:sl.main?dessert(ps,cur.ds):'',s:cur.s};
 }
 function bar(d){const t={p:0,f:0,l:0};d.ing.forEach(i=>{if(i.r in t)t[i.r]+=i.u==='pce'?i.q*60:i.q});
   const s=t.p+t.f+t.l||1,pc=k=>Math.round(t[k]/s*100);
@@ -279,14 +314,17 @@ function menuView(){
   const rows=people().map((p,i)=>`<li><label for="pp${i}">Personne ${i+1}</label><select id="pp${i}" data-person="${i}">${profiles.map(x=>`<option value="${x.id}"${x.id===p.id?' selected':''}>${esc(x.name)}</option>`).join('')}</select></li>`).join('');
   const preg=people().some(isPreg);
   let out=`<section class="card"><div class="grid2"><div><h2>Qui est à table ?</h2><div class="stepper"><button data-act="dec" aria-label="Une personne de moins">−</button><output aria-live="polite">${group.n}</output><button data-act="inc" aria-label="Une personne de plus">+</button><span>${group.n>1?'personnes':'personne'}</span></div><ul class="people">${rows}</ul></div>
-  <div><h2>Combien de jours ?</h2><div class="seg">${[3,5,7].map(v=>`<button data-act="days" data-v="${v}" aria-pressed="${v===days}">${v} jours</button>`).join('')}</div>
+  <div><h2>Combien de jours ?</h2><div class="stepper"><button data-act="ddec" aria-label="Un jour de moins"${days<=1?' disabled':''}>−</button><output id="m-days" aria-live="polite">${days}</output><button data-act="dinc" aria-label="Un jour de plus"${days>=7?' disabled':''}>+</button><span>${days>1?'jours':'jour'}</span></div>
+  <fieldset><legend><h2 style="margin-bottom:8px">Quels repas ?</h2></legend><div class="chips">${SLOTS.map(x=>`<label><input type="checkbox" data-slot="${x.k}"${slots.includes(x.k)?' checked':''}>${x.l}</label>`).join('')}</div></fieldset>
+  <p class="note" style="margin:0 0 6px">${slots.length} repas par jour, soit ${slots.length*days} repas au total.</p>
   <p class="note">Les plats retenus conviennent à tous les profils choisis. Les quantités s’adaptent aux portions.</p><button class="btn primary" data-act="gen">${meals?'Générer un nouveau menu':'Générer le menu'}</button></div></div></section>`;
   if(preg)out+=`<div class="card alert"><strong>Précautions pendant la grossesse</strong><br>Les plats contenant ces aliments sont exclus du menu :<ul style="margin:6px 0 6px 18px;padding:0"><li><b>Viandes et poissons crus ou peu cuits</b> : tartare, carpaccio, sushi, ceviche, viande saignante ou rosée (toxoplasmose, listériose).</li><li><b>Poissons fumés et produits de la mer crus</b> : saumon ou truite fumés, tarama, surimi, huîtres et coquillages crus.</li><li><b>Charcuteries</b> : jambon cru, saucisson, chorizo, rillettes, pâtés, terrines, foie gras.</li><li><b>Foie et produits à base de foie</b> (excès de vitamine A).</li><li><b>Fromages au lait cru et à pâte molle</b> (brie, camembert, munster, reblochon, mont-d’or, roquefort…) et croûte des fromages.</li><li><b>Œufs crus ou peu cuits</b> : mayonnaise maison, mousse au chocolat, tiramisu, œuf mollet ou à la coque.</li><li><b>Graines germées crues.</b></li><li><b>Gros poissons prédateurs</b> riches en mercure : espadon, requin, marlin, siki, lamproie, brochet, thon rouge.</li><li><b>Alcool</b> sous toutes ses formes, et réglisse.</li></ul>À limiter : café et thé (pas plus de 2 à 3 tasses par jour), produits à base de soja (tofu, edamame, boissons au soja), poissons d’eau douce. Cuisez à cœur viandes, poissons, crustacés et œufs, lavez soigneusement fruits, légumes et herbes, et conservez les restes au réfrigérateur pas plus de 24 h. Ces repères généraux ne remplacent pas l’avis de votre médecin ou de votre sage-femme.</div>`;
   if(err)out+=`<div class="card alert" role="alert">${esc(err)}</div>`;
   if(meals){
-    out+=`<h2>Menu pour ${group.n} ${group.n>1?'personnes':'personne'}</h2><div class="legend"><span><i style="background:var(--p)"></i>Protéines</span><span><i style="background:var(--f)"></i>Féculents</span><span><i style="background:var(--l)"></i>Légumes</span><span>La barre montre la composition de l’assiette.</span></div><div class="days">`;
-    for(let j=0;j<days;j++)out+=`<article class="day"><h3>Jour ${j+1}</h3>`+[0,1].map(h=>{const k=j*2+h,m=meals[k];return `<div class="meal"><div class="mh"><span>${h?'Dîner':'Déjeuner'}</span><button class="btn small" data-act="swap" data-k="${k}" aria-label="Changer ${h?'le dîner':'le déjeuner'} du jour ${j+1}">Changer</button></div><p class="dn">${esc(m.d.n)}</p>${bar(m.d)}${m.d.tags.length?`<p class="ds">${m.d.tags.map(t=>TAGL[t]).join(', ')}</p>`:''}${preg&&['viande','volaille','poisson','oeuf'].includes(m.d.c)?'<p class="ds">À cuire à cœur (grossesse)</p>':''}${m.ds?`<p class="ds">Dessert : ${esc(m.ds)}</p>`:''}</div>`}).join('')+`</article>`;
-    out+=`</div><section class="card shop" style="margin-top:18px"><h2>Liste de courses</h2>${shopView()}</section>`;
+    out+=`<h2>Menu pour ${group.n} ${group.n>1?'personnes':'personne'}</h2><p class="note" id="m-summary" style="margin:0">${days} jour${days>1?'s':''} · ${esc(slotNames([...new Set(meals.map(m=>m.s))]))}</p><div class="legend"><span><i style="background:var(--p)"></i>Protéines</span><span><i style="background:var(--f)"></i>Féculents</span><span><i style="background:var(--l)"></i>Légumes</span><span>La barre montre la composition de l’assiette.</span></div><div class="days">`;
+    const per=meals.length/days;
+    for(let j=0;j<days;j++)out+=`<article class="day"><h3>Jour ${j+1}</h3>`+meals.slice(j*per,j*per+per).map((m,h)=>{const k=j*per+h,sl=slotOf(m.s);return `<div class="meal"><div class="mh"><span>${sl.l}</span><button class="btn small" data-act="swap" data-k="${k}" aria-label="Changer ${sl.le} du jour ${j+1}">Changer</button></div><p class="dn">${esc(m.d.n)}</p>${sl.main?bar(m.d):''}${m.d.tags.length?`<p class="ds">${m.d.tags.map(t=>TAGL[t]).join(', ')}</p>`:''}${preg&&['viande','volaille','poisson','oeuf'].includes(m.d.c)?'<p class="ds">À cuire à cœur (grossesse)</p>':''}${m.ds?`<p class="ds">Dessert : ${esc(m.ds)}</p>`:''}</div>`}).join('')+`</article>`;
+    out+=`</div><section class="card shop" style="margin-top:18px"><h2>Liste de courses</h2><p class="note" style="margin:-6px 0 10px">Pour ${days} jour${days>1?'s':''} · ${esc(slotNames([...new Set(meals.map(m=>m.s))]))}</p>${shopView()}</section>`;
     out+=`<section class="card"><h2>Sauvegarder ce menu</h2><p class="note" style="margin-top:0">Le menu et la liste de courses telle qu’elle est affichée (quantités corrigées, articles décochés et ajouts compris) sont enregistrés dans l’onglet « Menus sauvegardés ».</p><div class="row"><input type="text" id="m-name" maxlength="80" value="${esc(menuName||defName())}" aria-label="Nom du menu"><button class="btn primary" data-act="msave">Sauvegarder</button></div><p class="ok" role="status" style="margin:8px 0 0">${esc(saveMsg)}</p></section>`;
   }
   return out;
@@ -299,11 +337,11 @@ async function copyText(t){
   try{await navigator.clipboard.writeText(t);return true}
   catch(_){const ta=document.createElement('textarea');ta.value=t;document.body.appendChild(ta);ta.select();const okc=document.execCommand('copy');ta.remove();return okc}}
 function savedDetail(s){
-  const ms=s.meals||[],nd=Math.ceil(ms.length/2);let out=`<section class="card" id="mdetail"><h2>${esc(s.name)}</h2><div class="days">`;
-  for(let j=0;j<nd;j++)out+=`<article class="day"><h3>Jour ${j+1}</h3>`+[0,1].map(h=>{const m=ms[j*2+h];if(!m)return '';const d=DISHES.find(x=>x.n===m.n)||{ing:m.ing||[]};
-    return `<div class="meal"><div class="mh"><span>${h?'Dîner':'Déjeuner'}</span></div><p class="dn">${esc(m.n)}</p>${d.ing.length?bar(d):''}${m.tags&&m.tags.length?`<p class="ds">${m.tags.map(t=>TAGL[t]||t).join(', ')}</p>`:''}${m.ds?`<p class="ds">Dessert : ${esc(m.ds)}</p>`:''}</div>`}).join('')+`</article>`;
+  const ms=s.meals||[],ss=savedSlots(ms),per=ss.length,nd=Math.ceil(ms.length/per);let out=`<section class="card" id="mdetail"><h2>${esc(s.name)}</h2><p class="note" style="margin:-6px 0 12px">${nd} jour${nd>1?'s':''} · ${esc(slotNames(ss))}</p><div class="days">`;
+  for(let j=0;j<nd;j++)out+=`<article class="day"><h3>Jour ${j+1}</h3>`+ms.slice(j*per,j*per+per).map((m,h)=>{const sl=slotOf(m.s||ss[h]),d=slotList(sl.k).find(x=>x.n===m.n)||{ing:m.ing||[]};
+    return `<div class="meal"><div class="mh"><span>${sl.l}</span></div><p class="dn">${esc(m.n)}</p>${sl.main&&d.ing.length?bar(d):''}${m.tags&&m.tags.length?`<p class="ds">${m.tags.map(t=>TAGL[t]||t).join(', ')}</p>`:''}${m.ds?`<p class="ds">Dessert : ${esc(m.ds)}</p>`:''}</div>`}).join('')+`</article>`;
   const items=s.shop||[];
-  out+=`</div><div class="shop" style="margin-top:18px"><h2>Liste de courses</h2>`+(items.length?SHOPG.map(([r,t])=>{const it=items.filter(x=>x.r===r);return it.length?`<h3>${t}</h3><ul>${it.map(x=>`<li class="${x.on?'':'off'}"><label><span>${esc(x.n)}</span></label><span class="note">${esc(x.qty||'')}</span></li>`).join('')}</ul>`:''}).join(''):'<p class="note">Liste vide.</p>')+
+  out+=`</div><div class="shop" style="margin-top:18px"><h2>Liste de courses</h2><p class="note" style="margin:-6px 0 10px">Pour ${nd} jour${nd>1?'s':''} · ${esc(slotNames(ss))}</p>`+(items.length?SHOPG.map(([r,t])=>{const it=items.filter(x=>x.r===r);return it.length?`<h3>${t}</h3><ul>${it.map(x=>`<li class="${x.on?'':'off'}"><label><span>${esc(x.n)}</span></label><span class="note">${esc(x.qty||'')}</span></li>`).join('')}</ul>`:''}).join(''):'<p class="note">Liste vide.</p>')+
   `<p class="note" style="margin:10px 0">Les articles barrés étaient décochés au moment de la sauvegarde : ils ne sont pas copiés.</p><div class="row" style="flex-wrap:wrap"><button class="btn primary" data-act="mcopy" data-id="${s.id}">Copier la liste</button><a class="btn" href="https://keep.google.com/" target="_blank" rel="noopener">Ouvrir Google Keep</a><button class="btn" data-act="mreuse" data-id="${s.id}">Reprendre ce menu</button></div></div></section>`;
   return out}
 function savedView(){
@@ -312,7 +350,7 @@ function savedView(){
   if(!saved.length)return out+`<div class="card alert">Aucun menu sauvegardé pour l’instant. Générez un menu dans l’onglet « Menu », puis cliquez sur « Sauvegarder » sous la liste de courses.</div>`;
   out+=`<section class="card saved"><h2>Menus sauvegardés</h2>`+saved.map(s=>{const ppl=s.people||[],nm=(s.meals||[]).length,nb=(s.shop||[]).filter(x=>x.on).length;
     const cnt={};ppl.forEach(n=>cnt[n]=(cnt[n]||0)+1);const who=Object.entries(cnt).map(([n,k])=>k>1?`${n} ×${k}`:n).join(', ');
-    const bits=[`${s.days} jour${s.days>1?'s':''} · ${nm} repas`,ppl.length?`${ppl.length} personne${ppl.length>1?'s':''} (${who})`:'',`${nb} article${nb>1?'s':''} à acheter`].filter(Boolean);
+    const ss=savedSlots(s.meals||[]);const bits=[`${s.days} jour${s.days>1?'s':''} · ${slotNames(ss)} · ${nm} repas`,ppl.length?`${ppl.length} personne${ppl.length>1?'s':''} (${who})`:'',`${nb} article${nb>1?'s':''} à acheter`].filter(Boolean);
     return `<div class="prof"><div><strong>${esc(s.name)}</strong><p>Créé le ${esc(fmtDate(s.created_at))}${s.created_by?` par ${esc(s.created_by)}`:''}</p><p>${esc(bits.join(' · '))}</p></div><div><button class="btn small" data-act="mopen" data-id="${s.id}" aria-expanded="${savedOpen===s.id}">${savedOpen===s.id?'Masquer':'Voir'}</button><button class="btn small" data-act="mdel" data-id="${s.id}">${confirmId===s.id?'Confirmer':'Supprimer'}</button></div></div>`}).join('')+`</section>`;
   const cur=saved.find(s=>s.id===savedOpen);if(cur)out+=savedDetail(cur);
   return out}
@@ -390,7 +428,8 @@ document.addEventListener('click',async e=>{
   else if(a==='tab'){tab=b.dataset.v;msg='';savedMsg='';confirmId=null}
   else if(a==='inc'&&group.n<10){group.n++;group.sel[group.n-1]=group.sel[group.n-2]||profiles[0].id;saveG();meals=null}
   else if(a==='dec'&&group.n>1){group.n--;saveG();meals=null}
-  else if(a==='days'){days=+b.dataset.v;meals=null}
+  else if(a==='dinc'&&days<7){days++;saveO();meals=null}
+  else if(a==='ddec'&&days>1){days--;saveO();meals=null}
   else if(a==='dcat')dcat=b.dataset.v;
   else if(a==='rimport'){
     rurl=$('#r-url').value.trim();if(!rurl){rmsg='Collez d’abord l’adresse d’une recette.';render();$('#r-url').focus();return}
@@ -430,7 +469,7 @@ document.addEventListener('click',async e=>{
   else if(a==='msave'){
     if(!meals)return;
     const name=($('#m-name').value.trim()||defName()).slice(0,80);
-    const row={name,days,people:people().map(p=>p.name),meals:meals.map(({d,ds})=>({n:d.n,c:d.c,tags:d.tags,alg:d.alg,ing:d.ing,ds})),shop:shopItems().map(({n,r,qty,on})=>({n,r,qty:String(qty||'').slice(0,30),on:!!on}))};
+    const row={name,days,people:people().map(p=>p.name),meals:meals.map(({d,ds,s})=>({n:d.n,c:d.c,tags:d.tags,alg:d.alg,ing:d.ing,ds,s})),shop:shopItems().map(({n,r,qty,on})=>({n,r,qty:String(qty||'').slice(0,30),on:!!on}))};
     b.disabled=true;
     const {data,error}=await sb.from('menus').insert(row).select().single();
     if(error){saveMsg='Sauvegarde impossible : '+error.message}else{saved=[data,...saved];menuName='';saveMsg=`« ${data.name} » est sauvegardé dans l’onglet « Menus sauvegardés ».`}
@@ -440,8 +479,8 @@ document.addEventListener('click',async e=>{
   else if(a==='mcopy'){const s=saved.find(x=>x.id===b.dataset.id),t=s?savedShopText(s):'';if(!t){savedMsg='Aucun article coché dans cette liste.'}else savedMsg=await copyText(t)?'Liste copiée. Collez-la dans une liste à cocher Google Keep.':'Copie impossible dans ce navigateur.'}
   else if(a==='mreuse'){
     const s=saved.find(x=>x.id===b.dataset.id);if(!s||!profiles.length)return;
-    days=s.days;meals=s.meals.map(m=>({d:DISHES.find(d=>d.n===m.n)||mkDish({n:m.n,c:m.c,tags:m.tags||[],alg:m.alg||[],ing:m.ing||[]}),ds:m.ds||''}));
-    const ps=uniq();pool=DISHES.filter(d=>ps.every(p=>ok(d,p)));if(!pool.length)pool=meals.map(m=>m.d);
+    days=s.days;const ss=savedSlots(s.meals);slots=ss;saveO();meals=s.meals.map((m,i)=>{const k=m.s||ss[i%ss.length];return {d:slotList(k).find(d=>d.n===m.n)||mkDish({n:m.n,c:m.c,tags:m.tags||[],alg:m.alg||[],ing:m.ing||[]}),ds:m.ds||'',s:k}});
+    const ps=uniq();pool=DISHES.filter(d=>ps.every(p=>ok(d,p)));if(!pool.length)pool=meals.filter(m=>slotOf(m.s).main).map(m=>m.d);
     const items=s.shop||[];shop=items.filter(x=>x.r!=='+').map((x,i)=>({id:'s'+i,n:x.n,r:x.r,qty:x.qty||'',on:!!x.on,del:false}));
     extras=items.filter(x=>x.r==='+').map((x,i)=>({id:'e'+i+'-'+Date.now(),n:x.n,r:'+',qty:x.qty||'',on:!!x.on,del:false}));shopKey=curShopKey();
     err='';saveMsg='Menu repris depuis « '+s.name+' ». Vous pouvez le modifier puis le sauvegarder à nouveau.';tab='menu';confirmId=null;render();window.scrollTo({top:0,behavior:'smooth'});return;
@@ -464,6 +503,7 @@ document.addEventListener('click',async e=>{
 document.addEventListener('change',e=>{
   const t=e.target;
   if(t.dataset.person!==undefined){group.sel[+t.dataset.person]=t.value;saveG();meals=null;render()}
+  if(t.dataset.slot!==undefined){const k=t.dataset.slot,nx=t.checked?SLOTS.map(x=>x.k).filter(x=>x===k||slots.includes(x)):slots.filter(x=>x!==k);if(!nx.length){t.checked=true;err='Gardez au moins un repas par jour.';render();return}slots=nx;err='';saveO();meals=null;render()}
   else if(t.dataset.alg){const k=t.dataset.alg;draft.alg=t.checked?[...draft.alg,k]:draft.alg.filter(x=>x!==k)}
   else if(t.dataset.shop){const x=getShop().concat(extras).find(x=>x.id===t.dataset.shop);if(x){x.on=t.checked;t.closest('li').classList.toggle('off',!x.on)}}
   else if(t.dataset.ralg){const k=t.dataset.ralg;rd.alg=t.checked?[...rd.alg,k]:rd.alg.filter(x=>x!==k)}
