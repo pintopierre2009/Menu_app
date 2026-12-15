@@ -374,7 +374,7 @@ function usePhotoDishes(list){
 }
 function photoView(){
   const ps=uniq();
-  let out=`<section class="card"><h2>Cuisiner avec ce que j’ai</h2><p class="note" style="margin-top:0">Prenez en photo l’intérieur de votre frigo ou de votre placard : des plats adaptés aux personnes à table vous sont proposés, avec ce qu’il reste éventuellement à acheter.</p>
+  let out=`<section class="card" id="photo" tabindex="-1"><h2>Cuisiner avec ce que j’ai</h2><p class="note" style="margin-top:0">Prenez en photo l’intérieur de votre frigo ou de votre placard : des plats adaptés aux personnes à table vous sont proposés, avec ce qu’il reste éventuellement à acheter.</p>
   <div class="grid2"><div><div class="field"><label for="ph-file">Photo du frigo ou du placard</label><input type="file" id="ph-file" accept="image/*" capture="environment"></div>
   ${photo?`<img src="${photo.preview}" alt="Photo choisie" class="phprev">`:''}</div>
   <div><div class="field"><span style="display:block;font-weight:600;margin-bottom:6px">Je veux</span><div class="seg">${[['plats','Des idées de plats'],['menu',`Un menu de ${days} jours`]].map(([k,v])=>`<button data-act="pmode" data-v="${k}" aria-pressed="${pmode===k}">${v}</button>`).join('')}</div></div>
@@ -658,7 +658,10 @@ function saveShopState(s){const shop=s.shop.map(x=>({...x}));const p=shopQueue.t
 async function loadRecipes(){const {data,error}=await sb.from('recettes').select('*').order('created_at');if(!error)setMine(data||[])}
 async function loadFavs(){const {data,error}=await sb.from('favoris').select('plat');favs=new Set(error?[]:(data||[]).map(r=>r.plat))}
 async function loadSaved(){const {data,error}=await sb.from('menus').select('*').order('created_at',{ascending:false});savedErr=error?'Chargement des menus sauvegardés impossible : '+error.message:'';saved=error?[]:(data||[])}
-async function boot(){await Promise.all([loadProfiles(),loadRecipes(),loadSaved(),loadFavs()]);tab=profiles.length?'menu':'prof';render()}
+async function boot(){await Promise.all([loadProfiles(),loadRecipes(),loadSaved(),loadFavs()]);tab=profiles.length?'menu':'prof';render();goPhoto()}
+// Lien direct (widget Android) : …/#photo ouvre la carte « Cuisiner avec ce que j’ai ».
+function goPhoto(){if(location.hash!=='#photo'||!user||!profiles.length)return;if(tab!=='menu'){tab='menu';render()}const s=$('#photo');if(s){s.scrollIntoView({block:'start'});s.focus({preventScroll:true})}}
+window.addEventListener('hashchange',goPhoto);
 async function init(){
   if(!sb){render();return}
   sb.auth.onAuthStateChange((ev,ss)=>{const u=ss?ss.user:null;if((u&&u.id)===(user&&user.id))return;user=u;meals=null;if(u)setTimeout(boot,0);else{profiles=[];setMine([]);saved=[];favs=new Set();favMsg='';savedOpen=null;savedErr='';rd=null;extras=[];photo=null;pres=null;render()}});
