@@ -17,8 +17,8 @@ h1,h2,h3{font-family:'Bricolage Grotesque',Georgia,serif;line-height:1.15;margin
 h1{font-size:clamp(2rem,6vw,3.2rem);letter-spacing:-.02em}
 h2{font-size:1.3rem;margin-bottom:12px}h3{font-size:1.05rem}
 .lead{color:var(--muted);max-width:56ch;margin:10px 0 22px}
-.tabs{display:flex;gap:6px;border-bottom:1px solid var(--line);margin-bottom:22px}
-.tabs button{background:none;border:0;border-bottom:3px solid transparent;padding:10px 14px;font:600 1rem Figtree,sans-serif;color:var(--muted);cursor:pointer}
+.tabs{display:flex;gap:6px;border-bottom:1px solid var(--line);margin-bottom:22px;overflow-x:auto}
+.tabs button{white-space:nowrap;background:none;border:0;border-bottom:3px solid transparent;padding:10px 14px;font:600 1rem Figtree,sans-serif;color:var(--muted);cursor:pointer}
 .tabs button[aria-selected=true]{color:var(--ink);border-color:var(--brand)}
 button,select,input{font:inherit;color:inherit}
 :focus-visible{outline:3px solid var(--brand);outline-offset:2px}
@@ -64,6 +64,7 @@ fieldset{border:0;padding:0;margin:0 0 14px}
 .note{color:var(--muted)}.alert{background:var(--soft);border-radius:10px;padding:12px 14px}
 .ing{list-style:none;padding:0;margin:10px 0 0;font-size:.9rem}.ing li{display:flex;justify-content:space-between;gap:10px;padding:2px 0;border-bottom:1px solid var(--line)}.ing li span:last-child{color:var(--muted);white-space:nowrap}
 .ok{color:var(--brand);font-weight:600;margin-left:10px}
+@media(max-width:700px){.saved .prof{flex-direction:column}}
 </style>
 </head>
 <body>
@@ -71,7 +72,7 @@ fieldset{border:0;padding:0;margin:0 0 14px}
 <h1>Menus équilibrés</h1>
 <p class="lead">Créez des profils alimentaires, indiquez qui est à table, et obtenez un menu varié avec la liste de courses.</p>
 <div id="bar"></div>
-<div class="tabs" id="tabs" role="tablist"><button type="button" role="tab" data-act="tab" data-v="menu">Menu</button><button type="button" role="tab" data-act="tab" data-v="prof">Profils</button><button type="button" role="tab" data-act="tab" data-v="plats">Plats</button></div>
+<div class="tabs" id="tabs" role="tablist"><button type="button" role="tab" data-act="tab" data-v="menu">Menu</button><button type="button" role="tab" data-act="tab" data-v="saved">Menus sauvegardés</button><button type="button" role="tab" data-act="tab" data-v="prof">Profils</button><button type="button" role="tab" data-act="tab" data-v="plats">Plats</button></div>
 <div id="app"></div>
 </main>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.0/dist/umd/supabase.min.js"></script>
@@ -209,6 +210,7 @@ const sb=window.supabase?window.supabase.createClient(SB_URL,SB_KEY):null;
 let user=null,authMode='in',authMsg='',profiles=[];
 let group=store.get('menus-groupe',{n:2,sel:[]});
 let rd=null,rurl='',rmsg='',rbusy=false,shop=null,shopKey='',extras=[],shopMsg='';
+let saved=[],savedErr='',savedOpen=null,savedMsg='',menuName='',saveMsg='';
 let dq='',dcat='all',dprof='',tab='menu',days=5,meals=null,pool=[],err='',msg='',confirmId=null;
 const toP=r=>({id:r.id,name:r.name,diet:r.diet,alg:r.alg||[],ex:r.ex||'',portion:Number(r.portion),grossesse:!!r.grossesse});
 async function loadProfiles(){
@@ -259,7 +261,8 @@ function buildShop(){
   meals.forEach(({d})=>d.ing.forEach(i=>{const k=i.n.toLowerCase().replace(/oe/g,'œ')+'|'+i.u;(m[k]=m[k]||{n:i.n,u:i.u,r:i.r,a:0}).a+=i.q*coef}));
   return Object.values(m).sort((a,b)=>a.n.localeCompare(b.n,'fr')).map((x,i)=>({id:'s'+i,n:x.n,r:x.r,qty:x.a>0?fmt(x.a,x.u):'à prévoir',on:true,del:false}));
 }
-function getShop(){const key=meals.map(m=>m.d.n).join('|')+'#'+people().map(p=>p.portion).join(',');if(key!==shopKey){shop=buildShop();shopKey=key}return shop}
+const curShopKey=()=>meals.map(m=>m.d.n).join('|')+'#'+people().map(p=>p.portion).join(',');
+function getShop(){const key=curShopKey();if(key!==shopKey){shop=buildShop();shopKey=key}return shop}
 const shopItems=()=>getShop().concat(extras).filter(x=>!x.del);
 const shopText=()=>shopItems().filter(x=>x.on).map(x=>{const q=x.qty.trim();return q&&q!=='à prévoir'?`${x.n} : ${q}`:x.n}).join('\n');
 function shopView(){
@@ -284,9 +287,35 @@ function menuView(){
     out+=`<h2>Menu pour ${group.n} ${group.n>1?'personnes':'personne'}</h2><div class="legend"><span><i style="background:var(--p)"></i>Protéines</span><span><i style="background:var(--f)"></i>Féculents</span><span><i style="background:var(--l)"></i>Légumes</span><span>La barre montre la composition de l’assiette.</span></div><div class="days">`;
     for(let j=0;j<days;j++)out+=`<article class="day"><h3>Jour ${j+1}</h3>`+[0,1].map(h=>{const k=j*2+h,m=meals[k];return `<div class="meal"><div class="mh"><span>${h?'Dîner':'Déjeuner'}</span><button class="btn small" data-act="swap" data-k="${k}" aria-label="Changer ${h?'le dîner':'le déjeuner'} du jour ${j+1}">Changer</button></div><p class="dn">${esc(m.d.n)}</p>${bar(m.d)}${m.d.tags.length?`<p class="ds">${m.d.tags.map(t=>TAGL[t]).join(', ')}</p>`:''}${preg&&['viande','volaille','poisson','oeuf'].includes(m.d.c)?'<p class="ds">À cuire à cœur (grossesse)</p>':''}${m.ds?`<p class="ds">Dessert : ${esc(m.ds)}</p>`:''}</div>`}).join('')+`</article>`;
     out+=`</div><section class="card shop" style="margin-top:18px"><h2>Liste de courses</h2>${shopView()}</section>`;
+    out+=`<section class="card"><h2>Sauvegarder ce menu</h2><p class="note" style="margin-top:0">Le menu et la liste de courses telle qu’elle est affichée (quantités corrigées, articles décochés et ajouts compris) sont enregistrés dans l’onglet « Menus sauvegardés ».</p><div class="row"><input type="text" id="m-name" maxlength="80" value="${esc(menuName||defName())}" aria-label="Nom du menu"><button class="btn primary" data-act="msave">Sauvegarder</button></div><p class="ok" role="status" style="margin:8px 0 0">${esc(saveMsg)}</p></section>`;
   }
   return out;
 }
+const defName=()=>'Menu du '+new Date().toLocaleDateString('fr-FR');
+const fmtDate=s=>{const d=new Date(s);return isNaN(d)?'':d.toLocaleString('fr-FR',{dateStyle:'long',timeStyle:'short'})};
+const SHOPG=[['l','Légumes'],['f','Féculents'],['p','Protéines'],['x','Autres ingrédients'],['+','Ajouts']];
+const savedShopText=s=>(s.shop||[]).filter(x=>x.on).map(x=>{const q=String(x.qty||'').trim();return q&&q!=='à prévoir'?`${x.n} : ${q}`:x.n}).join('\n');
+async function copyText(t){
+  try{await navigator.clipboard.writeText(t);return true}
+  catch(_){const ta=document.createElement('textarea');ta.value=t;document.body.appendChild(ta);ta.select();const okc=document.execCommand('copy');ta.remove();return okc}}
+function savedDetail(s){
+  const ms=s.meals||[],nd=Math.ceil(ms.length/2);let out=`<section class="card" id="mdetail"><h2>${esc(s.name)}</h2><div class="days">`;
+  for(let j=0;j<nd;j++)out+=`<article class="day"><h3>Jour ${j+1}</h3>`+[0,1].map(h=>{const m=ms[j*2+h];if(!m)return '';const d=DISHES.find(x=>x.n===m.n)||{ing:m.ing||[]};
+    return `<div class="meal"><div class="mh"><span>${h?'Dîner':'Déjeuner'}</span></div><p class="dn">${esc(m.n)}</p>${d.ing.length?bar(d):''}${m.tags&&m.tags.length?`<p class="ds">${m.tags.map(t=>TAGL[t]||t).join(', ')}</p>`:''}${m.ds?`<p class="ds">Dessert : ${esc(m.ds)}</p>`:''}</div>`}).join('')+`</article>`;
+  const items=s.shop||[];
+  out+=`</div><div class="shop" style="margin-top:18px"><h2>Liste de courses</h2>`+(items.length?SHOPG.map(([r,t])=>{const it=items.filter(x=>x.r===r);return it.length?`<h3>${t}</h3><ul>${it.map(x=>`<li class="${x.on?'':'off'}"><label><span>${esc(x.n)}</span></label><span class="note">${esc(x.qty||'')}</span></li>`).join('')}</ul>`:''}).join(''):'<p class="note">Liste vide.</p>')+
+  `<p class="note" style="margin:10px 0">Les articles barrés étaient décochés au moment de la sauvegarde : ils ne sont pas copiés.</p><div class="row" style="flex-wrap:wrap"><button class="btn primary" data-act="mcopy" data-id="${s.id}">Copier la liste</button><a class="btn" href="https://keep.google.com/" target="_blank" rel="noopener">Ouvrir Google Keep</a><button class="btn" data-act="mreuse" data-id="${s.id}">Reprendre ce menu</button></div></div></section>`;
+  return out}
+function savedView(){
+  let out=savedErr?`<div class="card alert" role="alert">${esc(savedErr)}</div>`:'';
+  if(savedMsg)out+=`<p class="ok" role="status" style="margin:0 0 12px">${esc(savedMsg)}</p>`;
+  if(!saved.length)return out+`<div class="card alert">Aucun menu sauvegardé pour l’instant. Générez un menu dans l’onglet « Menu », puis cliquez sur « Sauvegarder » sous la liste de courses.</div>`;
+  out+=`<section class="card saved"><h2>Menus sauvegardés</h2>`+saved.map(s=>{const ppl=s.people||[],nm=(s.meals||[]).length,nb=(s.shop||[]).filter(x=>x.on).length;
+    const cnt={};ppl.forEach(n=>cnt[n]=(cnt[n]||0)+1);const who=Object.entries(cnt).map(([n,k])=>k>1?`${n} ×${k}`:n).join(', ');
+    const bits=[`${s.days} jour${s.days>1?'s':''} · ${nm} repas`,ppl.length?`${ppl.length} personne${ppl.length>1?'s':''} (${who})`:'',`${nb} article${nb>1?'s':''} à acheter`].filter(Boolean);
+    return `<div class="prof"><div><strong>${esc(s.name)}</strong><p>Créé le ${esc(fmtDate(s.created_at))}${s.created_by?` par ${esc(s.created_by)}`:''}</p><p>${esc(bits.join(' · '))}</p></div><div><button class="btn small" data-act="mopen" data-id="${s.id}" aria-expanded="${savedOpen===s.id}">${savedOpen===s.id?'Masquer':'Voir'}</button><button class="btn small" data-act="mdel" data-id="${s.id}">${confirmId===s.id?'Confirmer':'Supprimer'}</button></div></div>`}).join('')+`</section>`;
+  const cur=saved.find(s=>s.id===savedOpen);if(cur)out+=savedDetail(cur);
+  return out}
 function profView(){
   const d=draft;
   const list=profiles.length?profiles.map(p=>{const bits=[DIETS[p.diet],...p.alg.map(a=>'sans '+(ALG.find(x=>x[0]===a)||[a,a])[1].toLowerCase()),p.ex?'exclut : '+p.ex:'',PORT[p.portion]||'portion personnalisée',p.grossesse&&p.diet!=='enceinte'?'précautions grossesse':''].filter(Boolean);
@@ -343,7 +372,7 @@ function render(){
   $('#tabs').style.display=user?'flex':'none';
   $('#bar').innerHTML=user?`<p class="note" style="margin:0 0 10px;text-align:right">${esc(user.email)} <button class="btn small" data-act="logout">Se déconnecter</button></p>`:'';
   document.querySelectorAll('.tabs button').forEach(b=>b.setAttribute('aria-selected',b.dataset.v===tab));
-  $('#app').innerHTML=!sb?'<div class="card alert">Le service de connexion n’a pas pu être chargé. Rechargez la page.</div>':!user?authView():tab==='menu'?menuView():tab==='plats'?platsView():profView();
+  $('#app').innerHTML=!sb?'<div class="card alert">Le service de connexion n’a pas pu être chargé. Rechargez la page.</div>':!user?authView():tab==='menu'?menuView():tab==='saved'?savedView():tab==='plats'?platsView():profView();
 }
 document.addEventListener('click',async e=>{
   const b=e.target.closest('[data-act]');if(!b)return;const a=b.dataset.act;
@@ -358,7 +387,7 @@ document.addEventListener('click',async e=>{
     if(authMode==='up'&&!r.data.session){m.textContent='Compte créé. Cliquez sur le lien reçu par e-mail pour le confirmer, puis connectez-vous.';return}
     return;
   }
-  else if(a==='tab'){tab=b.dataset.v;msg='';confirmId=null}
+  else if(a==='tab'){tab=b.dataset.v;msg='';savedMsg='';confirmId=null}
   else if(a==='inc'&&group.n<10){group.n++;group.sel[group.n-1]=group.sel[group.n-2]||profiles[0].id;saveG();meals=null}
   else if(a==='dec'&&group.n>1){group.n--;saveG();meals=null}
   else if(a==='days'){days=+b.dataset.v;meals=null}
@@ -394,11 +423,29 @@ document.addEventListener('click',async e=>{
   else if(a==='sadd'){const n=$('#s-n').value.trim();if(!n){$('#s-n').focus();return}extras.push({id:'e'+Date.now(),n:n.slice(0,60),r:'+',qty:$('#s-q').value.trim().slice(0,30),on:true,del:false});shopMsg=''}
   else if(a==='sreset'){shopKey='';extras=[];shopMsg='Liste recalculée à partir du menu.'}
   else if(a==='scopy'){const t=shopText();if(!t){shopMsg='Aucun article coché.';render();return}
-    try{await navigator.clipboard.writeText(t);shopMsg='Liste copiée. Collez-la dans une liste à cocher Google Keep.'}
-    catch(_){const ta=document.createElement('textarea');ta.value=t;document.body.appendChild(ta);ta.select();const okc=document.execCommand('copy');ta.remove();shopMsg=okc?'Liste copiée. Collez-la dans une liste à cocher Google Keep.':'Copie impossible dans ce navigateur.'}}
+    shopMsg=await copyText(t)?'Liste copiée. Collez-la dans une liste à cocher Google Keep.':'Copie impossible dans ce navigateur.'}
   else if(a==='sshare'){const t=shopText();if(!t){shopMsg='Aucun article coché.';render();return}try{await navigator.share({title:'Liste de courses',text:t});shopMsg=''}catch(_){return}}
-  else if(a==='gen')generate();
-  else if(a==='swap')swap(+b.dataset.k);
+  else if(a==='gen'){generate();saveMsg=''}
+  else if(a==='swap'){swap(+b.dataset.k);saveMsg=''}
+  else if(a==='msave'){
+    if(!meals)return;
+    const name=($('#m-name').value.trim()||defName()).slice(0,80);
+    const row={name,days,people:people().map(p=>p.name),meals:meals.map(({d,ds})=>({n:d.n,c:d.c,tags:d.tags,alg:d.alg,ing:d.ing,ds})),shop:shopItems().map(({n,r,qty,on})=>({n,r,qty:String(qty||'').slice(0,30),on:!!on}))};
+    b.disabled=true;
+    const {data,error}=await sb.from('menus').insert(row).select().single();
+    if(error){saveMsg='Sauvegarde impossible : '+error.message}else{saved=[data,...saved];menuName='';saveMsg=`« ${data.name} » est sauvegardé dans l’onglet « Menus sauvegardés ».`}
+  }
+  else if(a==='mopen'){savedOpen=savedOpen===b.dataset.id?null:b.dataset.id;savedMsg='';confirmId=null;render();if(savedOpen)$('#mdetail').scrollIntoView({behavior:'smooth',block:'start'});return}
+  else if(a==='mdel'){if(confirmId!==b.dataset.id)confirmId=b.dataset.id;else{const id=b.dataset.id,{error}=await sb.from('menus').delete().eq('id',id);confirmId=null;if(error)savedMsg='Suppression impossible : '+error.message;else{saved=saved.filter(s=>s.id!==id);if(savedOpen===id)savedOpen=null;savedMsg='Menu supprimé.'}}}
+  else if(a==='mcopy'){const s=saved.find(x=>x.id===b.dataset.id),t=s?savedShopText(s):'';if(!t){savedMsg='Aucun article coché dans cette liste.'}else savedMsg=await copyText(t)?'Liste copiée. Collez-la dans une liste à cocher Google Keep.':'Copie impossible dans ce navigateur.'}
+  else if(a==='mreuse'){
+    const s=saved.find(x=>x.id===b.dataset.id);if(!s||!profiles.length)return;
+    days=s.days;meals=s.meals.map(m=>({d:DISHES.find(d=>d.n===m.n)||mkDish({n:m.n,c:m.c,tags:m.tags||[],alg:m.alg||[],ing:m.ing||[]}),ds:m.ds||''}));
+    const ps=uniq();pool=DISHES.filter(d=>ps.every(p=>ok(d,p)));if(!pool.length)pool=meals.map(m=>m.d);
+    const items=s.shop||[];shop=items.filter(x=>x.r!=='+').map((x,i)=>({id:'s'+i,n:x.n,r:x.r,qty:x.qty||'',on:!!x.on,del:false}));
+    extras=items.filter(x=>x.r==='+').map((x,i)=>({id:'e'+i+'-'+Date.now(),n:x.n,r:'+',qty:x.qty||'',on:!!x.on,del:false}));shopKey=curShopKey();
+    err='';saveMsg='Menu repris depuis « '+s.name+' ». Vous pouvez le modifier puis le sauvegarder à nouveau.';tab='menu';confirmId=null;render();window.scrollTo({top:0,behavior:'smooth'});return;
+  }
   else if(a==='edit'){const p=prof(b.dataset.id);draft={...p,alg:[...p.alg]};msg='';confirmId=null}
   else if(a==='cancel'){draft={id:null,name:'',diet:'omni',alg:[],ex:'',portion:1,grossesse:false};msg=''}
   else if(a==='del'){if(confirmId!==b.dataset.id)confirmId=b.dataset.id;else{const {error}=await sb.from('profils').delete().eq('id',b.dataset.id);if(error){msg='Suppression impossible : '+error.message;confirmId=null;render();return}profiles=profiles.filter(p=>p.id!==b.dataset.id);confirmId=null;meals=null;if(draft.id===b.dataset.id)draft={id:null,name:'',diet:'omni',alg:[],ex:'',portion:1,grossesse:false};if(profiles.length)group.sel=group.sel.map(s=>prof(s).id);saveG()}}
@@ -429,13 +476,14 @@ document.addEventListener('change',e=>{
 document.addEventListener('input',e=>{const t=e.target;
   if(t.dataset.ri!==undefined){const i=rd.ing[+t.dataset.ri];i[t.dataset.rf]=t.dataset.rf==='q'?Number(t.value)||0:t.value}
   if(t.dataset.sq){const x=getShop().concat(extras).find(x=>x.id===t.dataset.sq);if(x)x.qty=t.value}
-  if(t.id==='r-name')rd.name=t.value;if(t.id==='r-url')rurl=t.value;if(e.target.id==='d-q'){dq=e.target.value;$('#dlist').innerHTML=dishList()}if(e.target.id==='f-name')draft.name=e.target.value;if(e.target.id==='f-ex')draft.ex=e.target.value});
-document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.id==='r-url')document.querySelector('[data-act=rimport]').click();if(e.key==='Enter'&&(e.target.id==='s-n'||e.target.id==='s-q'))document.querySelector('[data-act=sadd]').click();if(e.key==='Enter'&&e.target.id==='a-pass')document.querySelector('[data-act=auth]').click()});
+  if(t.id==='r-name')rd.name=t.value;if(t.id==='m-name')menuName=t.value;if(t.id==='r-url')rurl=t.value;if(e.target.id==='d-q'){dq=e.target.value;$('#dlist').innerHTML=dishList()}if(e.target.id==='f-name')draft.name=e.target.value;if(e.target.id==='f-ex')draft.ex=e.target.value});
+document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.id==='r-url')document.querySelector('[data-act=rimport]').click();if(e.key==='Enter'&&(e.target.id==='s-n'||e.target.id==='s-q'))document.querySelector('[data-act=sadd]').click();if(e.key==='Enter'&&e.target.id==='m-name')document.querySelector('[data-act=msave]').click();if(e.key==='Enter'&&e.target.id==='a-pass')document.querySelector('[data-act=auth]').click()});
 async function loadRecipes(){const {data,error}=await sb.from('recettes').select('*').order('created_at');if(!error)setMine(data||[])}
-async function boot(){await Promise.all([loadProfiles(),loadRecipes()]);tab=profiles.length?'menu':'prof';render()}
+async function loadSaved(){const {data,error}=await sb.from('menus').select('*').order('created_at',{ascending:false});savedErr=error?'Chargement des menus sauvegardés impossible : '+error.message:'';saved=error?[]:(data||[])}
+async function boot(){await Promise.all([loadProfiles(),loadRecipes(),loadSaved()]);tab=profiles.length?'menu':'prof';render()}
 async function init(){
   if(!sb){render();return}
-  sb.auth.onAuthStateChange((ev,ss)=>{const u=ss?ss.user:null;if((u&&u.id)===(user&&user.id))return;user=u;meals=null;if(u)setTimeout(boot,0);else{profiles=[];setMine([]);rd=null;extras=[];render()}});
+  sb.auth.onAuthStateChange((ev,ss)=>{const u=ss?ss.user:null;if((u&&u.id)===(user&&user.id))return;user=u;meals=null;if(u)setTimeout(boot,0);else{profiles=[];setMine([]);saved=[];savedOpen=null;savedErr='';rd=null;extras=[];render()}});
   const {data}=await sb.auth.getSession();
   if(!user&&data.session){user=data.session.user;await boot()}else if(!user)render();
 }
