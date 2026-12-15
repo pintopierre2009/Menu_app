@@ -191,6 +191,7 @@ function parseIng(line,serv){
   for(const[re,f]of UNITS){const mm=low.match(re);if(mm){k=f;u='g';s=s.slice(mm[0].length).trim();break}}
   if(u==='pce'){const mm=low.match(COUNT);if(mm){uw=mm[1].replace(/[sx]$/,'');s=s.slice(mm[0].length).trim()}}
   s=s.replace(/^(de |d['’] ?|des |du )/i,'').replace(/\s*\([^)]*\)/g,'').trim();
+  s=s.replace(/(^|[^a-zà-ÿ])([Oo])eufs?(?![a-zà-ÿ])/g,(m,b,o)=>b+(o==='O'?'Œ':'œ')+m.slice(b.length+2));
   let n=(s.charAt(0).toUpperCase()+s.slice(1)).slice(0,60)||'Ingrédient';if(uw)n=(n+' ('+uw+')').slice(0,60);
   if(!m)return{n,q:0,u:'g',r:guessRole(n)};
   const qq=q*k/(serv||1);
@@ -255,12 +256,12 @@ function fmt(a,u){if(u==='pce'){const n=Math.ceil(a-1e-9);return n+(n>1?' pièce
   if(a>=1000)return (a/1000).toFixed(1).replace('.',',')+' kg';return Math.max(10,Math.round(a/10)*10)+' g'}
 function buildShop(){
   const coef=people().reduce((s,p)=>s+p.portion,0),m={};
-  meals.forEach(({d})=>d.ing.forEach(i=>{const k=i.n+'|'+i.u;(m[k]=m[k]||{n:i.n,u:i.u,r:i.r,a:0}).a+=i.q*coef}));
+  meals.forEach(({d})=>d.ing.forEach(i=>{const k=i.n.toLowerCase().replace(/oe/g,'œ')+'|'+i.u;(m[k]=m[k]||{n:i.n,u:i.u,r:i.r,a:0}).a+=i.q*coef}));
   return Object.values(m).sort((a,b)=>a.n.localeCompare(b.n,'fr')).map((x,i)=>({id:'s'+i,n:x.n,r:x.r,qty:x.a>0?fmt(x.a,x.u):'à prévoir',on:true,del:false}));
 }
 function getShop(){const key=meals.map(m=>m.d.n).join('|')+'#'+people().map(p=>p.portion).join(',');if(key!==shopKey){shop=buildShop();shopKey=key}return shop}
 const shopItems=()=>getShop().concat(extras).filter(x=>!x.del);
-const shopText=()=>shopItems().filter(x=>x.on).map(x=>x.qty.trim()?`${x.n} : ${x.qty.trim()}`:x.n).join('\n');
+const shopText=()=>shopItems().filter(x=>x.on).map(x=>{const q=x.qty.trim();return q&&q!=='à prévoir'?`${x.n} : ${q}`:x.n}).join('\n');
 function shopView(){
   const items=shopItems(),G=[['l','Légumes'],['f','Féculents'],['p','Protéines'],['x','Autres ingrédients'],['+','Ajouts']];
   const li=x=>`<li class="${x.on?'':'off'}"><label><input type="checkbox" data-shop="${x.id}"${x.on?' checked':''}><span>${esc(x.n)}</span></label><input type="text" class="qty" data-sq="${x.id}" value="${esc(x.qty)}" aria-label="Quantité : ${esc(x.n)}"><button class="btn small" data-act="sdel" data-id="${x.id}" aria-label="Retirer ${esc(x.n)}">×</button></li>`;
