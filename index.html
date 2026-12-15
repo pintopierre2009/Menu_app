@@ -57,6 +57,7 @@ fieldset{border:0;padding:0;margin:0 0 14px}
 .prof{display:flex;justify-content:space-between;gap:12px;align-items:flex-start;padding:12px 0;border-bottom:1px solid var(--line)}
 .prof:last-child{border:0}.prof p{margin:2px 0 0;color:var(--muted);font-size:.92rem}.prof div:last-child{display:flex;gap:6px;flex-shrink:0}
 .note{color:var(--muted)}.alert{background:var(--soft);border-radius:10px;padding:12px 14px}
+.ing{list-style:none;padding:0;margin:10px 0 0;font-size:.9rem}.ing li{display:flex;justify-content:space-between;gap:10px;padding:2px 0;border-bottom:1px solid var(--line)}.ing li span:last-child{color:var(--muted);white-space:nowrap}
 .ok{color:var(--brand);font-weight:600;margin-left:10px}
 </style>
 </head>
@@ -65,7 +66,7 @@ fieldset{border:0;padding:0;margin:0 0 14px}
 <h1>Menus équilibrés</h1>
 <p class="lead">Créez des profils alimentaires, indiquez qui est à table, et obtenez un menu varié avec la liste de courses.</p>
 <div id="bar"></div>
-<div class="tabs" id="tabs" role="tablist"><button role="tab" data-act="tab" data-v="menu">Menu</button><button role="tab" data-act="tab" data-v="prof">Profils</button></div>
+<div class="tabs" id="tabs" role="tablist"><button role="tab" data-act="tab" data-v="menu">Menu</button><button role="tab" data-act="tab" data-v="prof">Profils</button><button role="tab" data-act="tab" data-v="plats">Plats</button></div>
 <div id="app"></div>
 </main>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.0/dist/umd/supabase.min.js"></script>
@@ -73,7 +74,7 @@ fieldset{border:0;padding:0;margin:0 0 14px}
 const RAW=[
 ['Poulet rôti, pommes de terre & haricots verts','volaille','','Cuisse de poulet:150:p;Pommes de terre:200:f;Haricots verts:150:l'],
 ['Poulet au citron, quinoa & courgettes','volaille','','Blanc de poulet:130:p;Quinoa (cru):70:f;Courgettes:150:l'],
-['Dinde sautée, nouilles de riz & légumes asiatiques','volaille','soja','Escalope de dinde:130:p;Nouilles de riz:70:f;Poêlée de légumes:150:l;Sauce soja:10:x'],
+['Dinde sautée, nouilles de riz & légumes asiatiques','volaille','soja,gluten','Escalope de dinde:130:p;Nouilles de riz:70:f;Poêlée de légumes:150:l;Sauce soja:10:x'],
 ['Bœuf haché, patate douce & épinards','viande','','Bœuf haché 5 %:120:p;Patate douce:200:f;Épinards:150:l'],
 ['Boulettes de veau, pâtes complètes & sauce tomate','viande','gluten','Veau haché:120:p;Pâtes complètes (crues):80:f;Tomates concassées:150:l'],
 ['Porc au curry doux, riz & carottes','viande','','Filet de porc:120:p;Riz basmati:75:f;Carottes:150:l'],
@@ -89,7 +90,7 @@ const RAW=[
 ['Chili sin carne, riz & avocat','legumes','','Haricots rouges:90:p;Riz basmati:60:f;Poivrons & tomates:180:l;Avocat:50:x'],
 ['Pâtes complètes aux pois chiches & tomates','legumes','gluten','Pois chiches cuits:100:p;Pâtes complètes (crues):80:f;Tomates:150:l'],
 ['Curry de pois chiches au lait de coco & riz','legumes','','Pois chiches cuits:110:p;Riz basmati:70:f;Carottes & petits pois:150:l;Lait de coco:50:x'],
-['Soupe de haricots blancs, légumes & pain','legumes','gluten','Haricots blancs cuits:100:p;Pain complet:60:f;Légumes pour soupe:250:l'],
+['Soupe de haricots blancs, légumes & pain','legumes','gluten,céleri','Haricots blancs cuits:100:p;Pain complet:60:f;Légumes pour soupe:250:l'],
 ['Salade de lentilles vertes, pommes de terre & carottes','legumes','','Lentilles vertes (crues):70:p;Pommes de terre:120:f;Carottes:120:l'],
 ['Tofu sauté, riz complet & légumes','vegetal','soja','Tofu ferme:120:p;Riz complet (cru):70:f;Poêlée de légumes:150:l'],
 ['Galettes de pois chiches, quinoa & légumes rôtis','vegetal','','Pois chiches cuits:70:p;Quinoa (cru):60:f;Légumes rôtis:180:l'],
@@ -110,8 +111,10 @@ const TAGS={'Saumon, riz & brocolis':'omega3','Truite, boulgour & haricots verts
 const TAGL={fer:'Riche en fer',calcium:'Riche en calcium',omega3:'Riche en oméga-3'};
 const DISHES=RAW.map(([n,c,a,i,g])=>{const ing=i.split(';').map(s=>{const[x,q,r]=s.split(':');return{n:x,q:parseFloat(q),u:q.endsWith('u')?'pce':'g',r}});return{n,c,tags:(g||TAGS[n]||'').split(',').filter(Boolean),alg:a?a.split(','):[],ing,t:(n+' '+ing.map(g=>g.n).join(' ')).toLowerCase()}});
 const DESSERTS=[['Fruit de saison',''],['Yaourt nature','lactose'],['Compote sans sucre ajouté',''],['Fromage blanc & fruits rouges','lactose'],['Salade de fruits frais',''],['Amandes & clémentine','fruits à coque,amande']].map(([n,a])=>({n,alg:a?a.split(','):[],t:n.toLowerCase()}));
-const ALG=[['gluten','Gluten'],['lactose','Lactose'],['oeuf','Œuf'],['poisson','Poisson'],['crustacé','Crustacés'],['arachide','Arachide'],['fruits à coque','Fruits à coque'],['amande','Amandes'],['soja','Soja'],['sésame','Sésame']];
-const DIETS={omni:'Sans régime particulier',pesc:'Pescétarien',vege:'Végétarien',vegan:'Végétalien'};
+const ALG=[['gluten','Gluten'],['lactose','Lactose'],['oeuf','Œuf'],['poisson','Poisson'],['crustacé','Crustacés'],['arachide','Arachide'],['fruits à coque','Fruits à coque'],['amande','Amandes'],['soja','Soja'],['sésame','Sésame'],['céleri','Céleri'],['moutarde','Moutarde'],['mollusque','Mollusques'],['lupin','Lupin'],['sulfites','Sulfites']];
+const CAT={volaille:'Volaille',viande:'Viande',poisson:'Poisson & fruits de mer',oeuf:'Œufs',legumes:'Légumineuses',vegetal:'Végétal'};
+const ROLE={p:'Protéines',f:'Féculents',l:'Légumes',x:'Autres'};
+const DIETS={omni:'Sans régime particulier',pesc:'Pescétarien',vege:'Végétarien',vegan:'Végétalien',enceinte:'Femme enceinte'};
 const PORT={'1':'Adulte','0.6':'Enfant','0.8':'Petit appétit','1.3':'Grand appétit'};
 const CYC=['legumes','poisson','volaille','vegetal','oeuf','viande','poisson','legumes','volaille','vegetal','oeuf','poisson','legumes','viande'];
 const $=s=>document.querySelector(s);
@@ -121,12 +124,12 @@ const SB_URL='https://pcrbucjkctgptjbwljuz.supabase.co',SB_KEY='sb_publishable_N
 const sb=window.supabase?window.supabase.createClient(SB_URL,SB_KEY):null;
 let user=null,authMode='in',authMsg='',profiles=[];
 let group=store.get('menus-groupe',{n:2,sel:[]});
-let tab='menu',days=5,meals=null,pool=[],err='',msg='',confirmId=null;
+let dq='',dcat='all',dprof='',tab='menu',days=5,meals=null,pool=[],err='',msg='',confirmId=null;
 const toP=r=>({id:r.id,name:r.name,diet:r.diet,alg:r.alg||[],ex:r.ex||'',portion:Number(r.portion),grossesse:!!r.grossesse});
 async function loadProfiles(){
   let {data,error}=await sb.from('profils').select('*').order('created_at');
   if(error){err='Chargement impossible : '+error.message;return}
-  if(!data.length){await sb.from('profils').insert([{name:'Adulte',portion:1},{name:'Enfant',portion:0.6},{name:'Femme enceinte',portion:1,grossesse:true}]);({data}=await sb.from('profils').select('*').order('created_at'))}
+  if(!data.length){await sb.from('profils').insert([{name:'Adulte',portion:1},{name:'Enfant',portion:0.6},{name:'Femme enceinte',diet:'enceinte',portion:1,grossesse:true}]);({data}=await sb.from('profils').select('*').order('created_at'))}
   profiles=(data||[]).map(toP);
 }
 let draft={id:null,name:'',diet:'omni',alg:[],ex:'',portion:1,grossesse:false};
@@ -134,17 +137,19 @@ const saveG=()=>store.set('menus-groupe',group);
 const prof=id=>profiles.find(p=>p.id===id)||profiles[0];
 const people=()=>Array.from({length:group.n},(_,i)=>prof(group.sel[i]));
 const exList=p=>p.ex.toLowerCase().split(',').map(s=>s.trim()).filter(Boolean);
-function dietOK(d,x){return x==='omni'||(x==='pesc'&&!['viande','volaille'].includes(d.c))||(x==='vege'&&['legumes','vegetal','oeuf'].includes(d.c))||(x==='vegan'&&['legumes','vegetal'].includes(d.c)&&!d.alg.some(a=>['oeuf','lactose'].includes(a)))}
-const PREG_NO=/(sushi|tartare|carpaccio|saumon fumé|foie|espadon|requin|jambon cru|saucisson|lait cru)/;
-const ok=(d,p)=>dietOK(d,p.diet)&&!(p.grossesse&&PREG_NO.test(d.t))&&!p.alg.some(a=>d.alg.includes(a))&&!exList(p).some(x=>d.t.includes(x));
-const okDessert=(d,p)=>!p.alg.some(a=>d.alg.includes(a))&&!(p.diet==='vegan'&&d.alg.includes('lactose'))&&!exList(p).some(x=>d.t.includes(x));
+function dietOK(d,x){return x==='omni'||x==='enceinte'||(x==='pesc'&&!['viande','volaille'].includes(d.c))||(x==='vege'&&['legumes','vegetal','oeuf'].includes(d.c))||(x==='vegan'&&['legumes','vegetal'].includes(d.c)&&!d.alg.some(a=>['oeuf','lactose'].includes(a)))}
+// Contre-indications pendant la grossesse (listériose, toxoplasmose, salmonellose, mercure, vitamine A, alcool)
+const PREG_NO=/(sushi|sashimi|tartare|carpaccio|ceviche|gravlax|viande crue|poisson cru|saignant|rosé|(saumon|truite|hareng|haddock|maquereau|poisson|anguille) fumée?|tarama|surimi|huître|coquillages? crus?|oursin|foie|pâté|rillettes|terrine|jambon cru|jambon persillé|saucisson|chorizo|salami|coppa|bresaola|viande des grisons|lardons crus|lait cru|brie|camembert|coulommiers|munster|reblochon|mont.d.or|vacherin|maroilles|époisses|roquefort|gorgonzola|fourme|bleu d|croûte de fromage|graines germées|germes de|œufs? crus?|œuf mollet|œuf à la coque|œuf poché|mayonnaise maison|mousse au chocolat|tiramisu|île flottante|espadon|requin|marlin|siki|lamproie|brochet|thon rouge|réglisse|alcool|\bvin\b|bière|liqueur|rhum)/;
+const isPreg=p=>p.grossesse||p.diet==='enceinte';
+const ok=(d,p)=>dietOK(d,p.diet)&&!(isPreg(p)&&PREG_NO.test(d.t))&&!p.alg.some(a=>d.alg.includes(a))&&!exList(p).some(x=>d.t.includes(x));
+const okDessert=(d,p)=>!(isPreg(p)&&PREG_NO.test(d.t))&&!p.alg.some(a=>d.alg.includes(a))&&!(p.diet==='vegan'&&d.alg.includes('lactose'))&&!exList(p).some(x=>d.t.includes(x));
 const pick=a=>a[Math.floor(Math.random()*a.length)];
 const uniq=()=>[...new Set(people().map(p=>p.id))].map(prof);
 function dessert(ps,prev){const c=DESSERTS.filter(d=>ps.every(p=>okDessert(d,p))&&d.n!==prev);return c.length?pick(c).n:''}
 function generate(){
   const ps=uniq();pool=DISHES.filter(d=>ps.every(p=>ok(d,p)));err='';
   if(!pool.length){meals=null;err='Aucun plat de la base ne convient à tous les profils sélectionnés. Assouplissez un profil ou composez des groupes plus petits.';return}
-  const gp=ps.some(p=>p.grossesse),used=new Set(),off=Math.floor(Math.random()*CYC.length);meals=[];let prev='';
+  const gp=ps.some(isPreg),used=new Set(),off=Math.floor(Math.random()*CYC.length);meals=[];let prev='';
   for(let k=0;k<days*2;k++){
     const c=CYC[(off+k)%CYC.length];let cand=pool.filter(d=>!used.has(d.n)&&d.c===c);
     if(!cand.length)cand=pool.filter(d=>!used.has(d.n));
@@ -173,11 +178,11 @@ function shopping(){
 function menuView(){
   if(!profiles.length)return `<div class="card alert">Créez d’abord un profil alimentaire dans l’onglet « Profils ».</div>`;
   const rows=people().map((p,i)=>`<li><label for="pp${i}">Personne ${i+1}</label><select id="pp${i}" data-person="${i}">${profiles.map(x=>`<option value="${x.id}"${x.id===p.id?' selected':''}>${esc(x.name)}</option>`).join('')}</select></li>`).join('');
-  const preg=people().some(p=>p.grossesse);
+  const preg=people().some(isPreg);
   let out=`<section class="card"><div class="grid2"><div><h2>Qui est à table ?</h2><div class="stepper"><button data-act="dec" aria-label="Une personne de moins">−</button><output aria-live="polite">${group.n}</output><button data-act="inc" aria-label="Une personne de plus">+</button><span>${group.n>1?'personnes':'personne'}</span></div><ul class="people">${rows}</ul></div>
   <div><h2>Combien de jours ?</h2><div class="seg">${[3,5,7].map(v=>`<button data-act="days" data-v="${v}" aria-pressed="${v===days}">${v} jours</button>`).join('')}</div>
   <p class="note">Les plats retenus conviennent à tous les profils choisis. Les quantités s’adaptent aux portions.</p><button class="btn primary" data-act="gen">${meals?'Générer un nouveau menu':'Générer le menu'}</button></div></div></section>`;
-  if(people().some(p=>p.grossesse))out+=`<div class="card alert"><strong>Précautions pendant la grossesse</strong><br>Ce menu ne contient ni viande ni poisson cru, ni charcuterie crue, ni poisson fumé, ni foie. Les viandes, poissons, crustacés et œufs sont à cuire à cœur. Pensez aussi à bien laver les légumes et les fruits, à éviter les fromages au lait cru, les graines germées crues, les gros poissons prédateurs (espadon, requin) et l’alcool. Ces repères généraux ne remplacent pas l’avis de votre médecin ou de votre sage-femme.</div>`;
+  if(preg)out+=`<div class="card alert"><strong>Précautions pendant la grossesse</strong><br>Les plats contenant ces aliments sont exclus du menu :<ul style="margin:6px 0 6px 18px;padding:0"><li><b>Viandes et poissons crus ou peu cuits</b> : tartare, carpaccio, sushi, ceviche, viande saignante ou rosée (toxoplasmose, listériose).</li><li><b>Poissons fumés et produits de la mer crus</b> : saumon ou truite fumés, tarama, surimi, huîtres et coquillages crus.</li><li><b>Charcuteries</b> : jambon cru, saucisson, chorizo, rillettes, pâtés, terrines, foie gras.</li><li><b>Foie et produits à base de foie</b> (excès de vitamine A).</li><li><b>Fromages au lait cru et à pâte molle</b> (brie, camembert, munster, reblochon, mont-d’or, roquefort…) et croûte des fromages.</li><li><b>Œufs crus ou peu cuits</b> : mayonnaise maison, mousse au chocolat, tiramisu, œuf mollet ou à la coque.</li><li><b>Graines germées crues.</b></li><li><b>Gros poissons prédateurs</b> riches en mercure : espadon, requin, marlin, siki, lamproie, brochet, thon rouge.</li><li><b>Alcool</b> sous toutes ses formes, et réglisse.</li></ul>À limiter : café et thé (pas plus de 2 à 3 tasses par jour), produits à base de soja (tofu, edamame, boissons au soja), poissons d’eau douce. Cuisez à cœur viandes, poissons, crustacés et œufs, lavez soigneusement fruits, légumes et herbes, et conservez les restes au réfrigérateur pas plus de 24 h. Ces repères généraux ne remplacent pas l’avis de votre médecin ou de votre sage-femme.</div>`;
   if(err)out+=`<div class="card alert" role="alert">${esc(err)}</div>`;
   if(meals){
     out+=`<h2>Menu pour ${group.n} ${group.n>1?'personnes':'personne'}</h2><div class="legend"><span><i style="background:var(--p)"></i>Protéines</span><span><i style="background:var(--f)"></i>Féculents</span><span><i style="background:var(--l)"></i>Légumes</span><span>La barre montre la composition de l’assiette.</span></div><div class="days">`;
@@ -188,7 +193,7 @@ function menuView(){
 }
 function profView(){
   const d=draft;
-  const list=profiles.length?profiles.map(p=>{const bits=[DIETS[p.diet],...p.alg.map(a=>'sans '+(ALG.find(x=>x[0]===a)||[a,a])[1].toLowerCase()),p.ex?'exclut : '+p.ex:'',PORT[p.portion]||'portion personnalisée',p.grossesse?'précautions grossesse':''].filter(Boolean);
+  const list=profiles.length?profiles.map(p=>{const bits=[DIETS[p.diet],...p.alg.map(a=>'sans '+(ALG.find(x=>x[0]===a)||[a,a])[1].toLowerCase()),p.ex?'exclut : '+p.ex:'',PORT[p.portion]||'portion personnalisée',p.grossesse&&p.diet!=='enceinte'?'précautions grossesse':''].filter(Boolean);
     return `<div class="prof"><div><strong>${esc(p.name)}</strong><p>${esc(bits.join(', '))}</p></div><div><button class="btn small" data-act="edit" data-id="${p.id}">Modifier</button><button class="btn small" data-act="del" data-id="${p.id}">${confirmId===p.id?'Confirmer':'Supprimer'}</button></div></div>`}).join(''):'<p class="note">Aucun profil pour l’instant. Créez le premier avec le formulaire.</p>';
   return `<div class="grid2"><section class="card"><h2>${d.id?'Modifier le profil':'Nouveau profil'}</h2>
   <div class="field"><label for="f-name">Nom du profil</label><input type="text" id="f-name" value="${esc(d.name)}" placeholder="Ex. Léa, Papa, Invités"></div>
@@ -196,10 +201,27 @@ function profView(){
   <fieldset><legend class="field" style="font-weight:600;margin-bottom:6px">Allergies et intolérances</legend><div class="chips">${ALG.map(([k,v])=>`<label><input type="checkbox" data-alg="${k}"${d.alg.includes(k)?' checked':''}>${v}</label>`).join('')}</div></fieldset>
   <div class="field"><label for="f-ex">Aliments à éviter (séparés par des virgules)</label><input type="text" id="f-ex" value="${esc(d.ex)}" placeholder="Ex. champignons, brocolis"></div>
   <div class="field"><label for="f-por">Taille des portions</label><select id="f-por">${Object.entries(PORT).map(([k,v])=>`<option value="${k}"${String(d.portion)===k?' selected':''}>${v}</option>`).join('')}</select></div>
-  <div class="field chips"><label><input type="checkbox" id="f-preg"${d.grossesse?' checked':''}>Grossesse : appliquer les précautions alimentaires</label></div>
+  <div class="field chips"><label><input type="checkbox" id="f-preg"${d.grossesse?' checked':''}>Grossesse : appliquer les précautions alimentaires (à cocher pour les combiner avec un autre régime, par ex. végétarien)</label></div>
   <button class="btn primary" data-act="saveP">Enregistrer le profil</button>${d.id?' <button class="btn" data-act="cancel">Annuler</button>':''}<span class="ok" role="status">${msg}</span></section>
   <section class="card"><h2>Profils enregistrés</h2>${list}</section></div>`;
 }
+const algName=a=>(ALG.find(x=>x[0]===a)||[a,a])[1];
+function dishList(){
+  const q=dq.trim().toLowerCase(),pr=dprof&&profiles.find(p=>p.id===dprof);
+  const ds=DISHES.filter(d=>(dcat==='all'||d.c===dcat)&&(!q||d.t.includes(q))&&(!pr||ok(d,pr)));
+  const de=dcat==='all'||dcat==='dessert'?DESSERTS.filter(d=>(!q||d.t.includes(q))&&(!pr||okDessert(d,pr))):[];
+  const al=d=>d.alg.length?`<p class="ds">Allergènes : ${d.alg.map(algName).join(', ')}</p>`:'<p class="ds">Aucun allergène majeur</p>';
+  let out=`<p class="note" role="status">${ds.length+de.length} plat${ds.length+de.length>1?'s':''}${pr?' compatible'+(ds.length+de.length>1?'s':'')+' avec « '+esc(pr.name)+' »':''}</p>`;
+  if(dcat!=='dessert'&&ds.length)out+=`<div class="days">${ds.map(d=>`<article class="day"><p class="mh" style="margin:0">${CAT[d.c]}</p><p class="dn">${esc(d.n)}</p>${bar(d)}<ul class="ing">${d.ing.map(i=>`<li><span>${esc(i.n)}</span><span>${i.u==='pce'?i.q+(i.q>1?' pièces':' pièce'):i.q+' g'}</span></li>`).join('')}</ul>${d.tags.length?`<p class="ds">${d.tags.map(t=>TAGL[t]).join(', ')}</p>`:''}${al(d)}</article>`).join('')}</div>`;
+  if(de.length)out+=`<h2 style="margin-top:22px">Desserts</h2><div class="days">${de.map(d=>`<article class="day"><p class="dn" style="margin-top:0">${esc(d.n)}</p>${al(d)}</article>`).join('')}</div>`;
+  if(!ds.length&&!de.length)out+=`<div class="card alert">Aucun plat ne correspond à ces critères.</div>`;
+  return out}
+function platsView(){
+  return `<section class="card"><h2>Plats de l’application</h2><p class="note" style="margin-top:0">${DISHES.length} plats et ${DESSERTS.length} desserts servent à composer les menus. Les quantités sont données pour une portion adulte.</p>
+  <div class="grid2"><div class="field"><label for="d-q">Rechercher un plat ou un ingrédient</label><input type="text" id="d-q" value="${esc(dq)}" placeholder="Ex. saumon, lentilles"></div>
+  <div class="field"><label for="d-prof">Compatibles avec le profil</label><select id="d-prof"><option value="">Tous les plats</option>${profiles.map(p=>`<option value="${p.id}"${p.id===dprof?' selected':''}>${esc(p.name)}</option>`).join('')}</select></div></div>
+  <div class="seg" style="margin-bottom:0">${[['all','Tous'],...Object.entries(CAT),['dessert','Desserts']].map(([k,v])=>`<button data-act="dcat" data-v="${k}" aria-pressed="${dcat===k}">${v}</button>`).join('')}</div></section>
+  <div id="dlist">${dishList()}</div>`}
 function authView(){
   const up=authMode==='up';
   return `<section class="card" style="max-width:420px"><h2>${up?'Créer un compte':'Se connecter'}</h2><p class="note">Vos profils sont enregistrés sur votre compte et accessibles depuis n’importe quel navigateur.</p>
@@ -211,7 +233,7 @@ function render(){
   $('#tabs').style.display=user?'flex':'none';
   $('#bar').innerHTML=user?`<p class="note" style="margin:0 0 10px;text-align:right">${esc(user.email)} <button class="btn small" data-act="logout">Se déconnecter</button></p>`:'';
   document.querySelectorAll('.tabs button').forEach(b=>b.setAttribute('aria-selected',b.dataset.v===tab));
-  $('#app').innerHTML=!sb?'<div class="card alert">Le service de connexion n’a pas pu être chargé. Rechargez la page.</div>':!user?authView():tab==='menu'?menuView():profView();
+  $('#app').innerHTML=!sb?'<div class="card alert">Le service de connexion n’a pas pu être chargé. Rechargez la page.</div>':!user?authView():tab==='menu'?menuView():tab==='plats'?platsView():profView();
 }
 document.addEventListener('click',async e=>{
   const b=e.target.closest('[data-act]');if(!b)return;const a=b.dataset.act;
@@ -230,6 +252,7 @@ document.addEventListener('click',async e=>{
   else if(a==='inc'&&group.n<10){group.n++;group.sel[group.n-1]=group.sel[group.n-2]||profiles[0].id;saveG();meals=null}
   else if(a==='dec'&&group.n>1){group.n--;saveG();meals=null}
   else if(a==='days'){days=+b.dataset.v;meals=null}
+  else if(a==='dcat')dcat=b.dataset.v;
   else if(a==='gen')generate();
   else if(a==='swap')swap(+b.dataset.k);
   else if(a==='edit'){const p=prof(b.dataset.id);draft={...p,alg:[...p.alg]};msg='';confirmId=null}
@@ -251,11 +274,12 @@ document.addEventListener('change',e=>{
   const t=e.target;
   if(t.dataset.person!==undefined){group.sel[+t.dataset.person]=t.value;saveG();meals=null;render()}
   else if(t.dataset.alg){const k=t.dataset.alg;draft.alg=t.checked?[...draft.alg,k]:draft.alg.filter(x=>x!==k)}
+  else if(t.id==='d-prof'){dprof=t.value;$('#dlist').innerHTML=dishList()}
   else if(t.id==='f-diet')draft.diet=t.value;
   else if(t.id==='f-por')draft.portion=+t.value;
   else if(t.id==='f-preg')draft.grossesse=t.checked;
 });
-document.addEventListener('input',e=>{if(e.target.id==='f-name')draft.name=e.target.value;if(e.target.id==='f-ex')draft.ex=e.target.value});
+document.addEventListener('input',e=>{if(e.target.id==='d-q'){dq=e.target.value;$('#dlist').innerHTML=dishList()}if(e.target.id==='f-name')draft.name=e.target.value;if(e.target.id==='f-ex')draft.ex=e.target.value});
 document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.id==='a-pass')document.querySelector('[data-act=auth]').click()});
 async function boot(){await loadProfiles();tab=profiles.length?'menu':'prof';render()}
 async function init(){
