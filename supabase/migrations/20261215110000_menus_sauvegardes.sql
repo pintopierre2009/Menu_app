@@ -34,3 +34,7 @@ create policy menus_update_own on public.menus for update to authenticated
   using (user_id = (select auth.uid())) with check (user_id = (select auth.uid()));
 create policy menus_delete_own on public.menus for delete to authenticated
   using (user_id = (select auth.uid()));
+
+-- Les nouvelles tables ne sont plus accessibles par défaut à l'API : droits
+-- explicites pour les comptes connectés (la RLS ci-dessus filtre les lignes).
+grant select, insert, update, delete on table public.menus to authenticated;
