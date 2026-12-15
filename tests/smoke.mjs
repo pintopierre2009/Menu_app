@@ -182,6 +182,31 @@ try {
   await page.click('[data-act="gen"]');
   const risky = await page.evaluate(() => meals.filter((m) => PREG_NO.test(m.d.t)).map((m) => m.d.n));
   if (risky.length) errors.push(`plats déconseillés pendant la grossesse proposés : ${risky.join(", ")}`);
+
+  // Entrées et desserts importés : proposés avec les déjeuners et dîners, ingrédients dans la liste de courses,
+  // et exclus pour un profil « Femme enceinte » quand ils contiennent un aliment déconseillé.
+  await page.evaluate(() => {
+    const rows = [
+      { id: "re1", name: "Velouté de potimarron", type: "entree", cat: "vegetal", alg: [], ing: [{ n: "Potimarron", q: 250, u: "g", r: "l" }] },
+      { id: "re2", name: "Carpaccio de bœuf", type: "entree", cat: "viande", alg: [], ing: [{ n: "Bœuf", q: 100, u: "g", r: "p" }] },
+      { id: "rd1", name: "Crumble aux pommes", type: "dessert", cat: "vegetal", alg: ["gluten", "lactose"], ing: [{ n: "Pommes", q: 1, u: "pce", r: "x" }, { n: "Farine", q: 30, u: "g", r: "f" }] },
+    ];
+    window.__stubTables.recettes.push(...rows.map((r) => ({ ...r, user_id: "u-test", created_at: "2026-01-02T00:00:00.000Z", source_url: null })));
+  });
+  await page.evaluate(async () => { await loadRecipes(); render(); });
+  await page.click('[data-act="gen"]');
+  const mainMeals = await page.evaluate(() => meals.filter((m) => slotOf(m.s).main).map((m) => m.en));
+  if (!mainMeals.length || mainMeals.some((e) => e !== "Velouté de potimarron")) errors.push(`entrées proposées à un profil « Femme enceinte » : ${[...new Set(mainMeals)].join(", ")}`);
+  if (!(await page.textContent("#app")).includes("Entrée : Velouté de potimarron")) errors.push("l’entrée n’est pas affichée dans le menu");
+  const shopNames = await page.evaluate(() => getShop().map((x) => x.n));
+  if (!shopNames.includes("Potimarron")) errors.push("les ingrédients de l’entrée ne sont pas dans la liste de courses");
+  await page.click('#tabs [data-v="plats"]');
+  await page.click('[data-act="dcat"][data-v="entree"]');
+  const ent = await page.$$eval("#dlist article.dish .dn", (els) => els.map((e) => e.textContent).sort().join("|"));
+  if (ent !== "Carpaccio de bœuf|Velouté de potimarron") errors.push(`le filtre « Entrées » affiche : ${ent}`);
+  await page.click('[data-act="dcat"][data-v="dessert"]');
+  if (!(await page.textContent("#dlist")).includes("Crumble aux pommes")) errors.push("le dessert importé n’apparaît pas avec les desserts");
+  await page.click('[data-act="dcat"][data-v="all"]');
 } catch (e) {
   errors.push(e.message);
 } finally {
