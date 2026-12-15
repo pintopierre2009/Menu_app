@@ -1,6 +1,9 @@
 // Test de fumée : ouvre index.html dans Chromium sans réseau externe
 // (supabase-js est remplacé par tests/supabase-stub.js), parcourt les onglets,
-// choisit le nombre de jours et les repas, génère un menu, le sauvegarde, l’affiche puis le supprime, et échoue si une erreur JavaScript apparaît.
+// choisit le nombre de jours et les repas, génère un menu, vérifie le classement
+// de la liste de courses par rayon, sauvegarde le menu, coche des articles pendant
+// les courses (état enregistré en base), l’affiche puis le supprime, et échoue si
+// une erreur JavaScript apparaît.
 import { chromium } from "playwright";
 import { pathToFileURL } from "node:url";
 import { readFile } from "node:fs/promises";
@@ -26,6 +29,8 @@ await page.route(/^https?:/, (r) =>
 try {
   await page.goto(url, { waitUntil: "load" });
   await page.waitForSelector("#tabs [role=tab]", { state: "visible", timeout: 10000 });
+  if ((await page.title()) !== "Création de menus") errors.push(`titre de la page inattendu : ${await page.title()}`);
+  if ((await page.textContent("h1")).trim() !== "Création de menus") errors.push("le titre affiché n’est pas « Création de menus »");
   const tabs = await page.$$eval("#tabs [role=tab]", (els) => els.map((e) => e.dataset.v));
   for (const v of tabs) {
     await page.click(`#tabs [data-v="${v}"]`);
@@ -67,6 +72,21 @@ try {
   for (const k of ["pdj", "dej", "col"]) await page.click(`label:has([data-slot="${k}"])`);
   await page.click('[data-act="gen"]');
 
+  // Liste de courses classée par rayon, dans l’ordre du magasin, y compris dans la copie vers Keep.
+  const aisles = await page.evaluate(() => AISLES.map(([, t]) => t));
+  const heads = await page.$$eval(".shop h3", (els) => els.map((e) => e.textContent).filter((t) => t !== "Exporter vers Google Keep"));
+  console.log(`rayons de la liste : ${heads.join(", ")}`);
+  if (!heads.length || heads.some((h) => !aisles.includes(h))) errors.push(`rayons inattendus dans la liste de courses : ${heads.join(", ")}`);
+  if (heads.map((h) => aisles.indexOf(h)).some((v, i, a) => i && v <= a[i - 1])) errors.push("les rayons ne suivent pas l’ordre du magasin");
+  const samples = { "Pavé de saumon": "po", "Blanc de poulet": "vi", "Courgettes": "fl", "Riz basmati": "es", "Yaourt nature": "cr", "Pain complet": "bo", "Poêlée de légumes": "sg", "Tomates concassées": "es", "Confiture": "su" };
+  for (const [n, k] of Object.entries(samples)) {
+    const got = await page.evaluate((x) => aisleOf(x), n);
+    if (got !== k) errors.push(`« ${n} » classé au rayon ${got} au lieu de ${k}`);
+  }
+  const domOrder = await page.$$eval(".shop li label span", (els) => els.map((e) => e.textContent));
+  const copyOrder = await page.evaluate(() => shopText().split("\n").map((l) => l.split(" : ")[0]));
+  if (copyOrder.join("|") !== domOrder.join("|")) errors.push("la copie vers Keep ne suit pas l’ordre des rayons affiché");
+
   // Sauvegarde du menu, puis consultation et suppression dans l’onglet dédié.
   const order = tabs.join(",");
   if (!order.startsWith("menu,saved,")) errors.push(`ordre des onglets inattendu : ${order}`);
@@ -88,6 +108,28 @@ try {
   const savedLabels = await page.$$eval("#mdetail .day:first-child .mh span", (els) => els.map((e) => e.textContent));
   if (savedLabels.join(",") !== "Petit-déjeuner,Déjeuner,Collation,Dîner") errors.push(`repas du menu sauvegardé inattendus : ${savedLabels.join(", ")}`);
   if (!(await page.textContent("#mdetail .shop")).includes("Pour 2 jours · petit-déjeuner, déjeuner, collation, dîner")) errors.push("la liste de courses sauvegardée n’indique pas les jours et les repas");
+  // Suivi des courses : cocher un article le barre et l’enregistre dans la ligne du menu.
+  const boxes = page.locator("#mdetail [data-mchk]");
+  if ((await boxes.count()) !== savedShop) errors.push(`${savedShop} cases à cocher attendues dans la liste sauvegardée, ${await boxes.count()} trouvée(s)`);
+  await boxes.nth(0).check();
+  await boxes.nth(1).check();
+  await page.waitForFunction(() => (window.__stubTables.menus[0].shop || []).filter((x) => x.got).length === 2, null, { timeout: 5000 }).catch(() => errors.push("les articles cochés ne sont pas enregistrés en base"));
+  if ((await page.locator("#mdetail li.got").count()) !== 2) errors.push("les articles cochés ne sont pas barrés");
+  const prog = (await page.textContent("#mprog")).trim();
+  if (prog !== `2 / ${savedShop} articles dans le panier`) errors.push(`compteur du panier inattendu : ${prog}`);
+  const firstName = await page.textContent("#mdetail li.got label span");
+  const left = await page.evaluate(() => savedShopText(saved[0]));
+  if (left.split("\n").some((l) => l.split(" : ")[0] === firstName)) errors.push("la copie de la liste sauvegardée reprend un article déjà coché");
+  // Rechargement depuis la base (comme sur un autre appareil) : les coches sont conservées.
+  await page.evaluate(async () => { await loadSaved(); render(); });
+  if ((await page.locator("#mdetail [data-mchk]:checked").count()) !== 2) errors.push("les coches ne sont pas retrouvées après rechargement");
+  if (!(await page.textContent("#app")).includes("(2 déjà dans le panier)")) errors.push("la liste des menus n’indique pas les articles déjà dans le panier");
+  await boxes.nth(1).uncheck();
+  await page.waitForFunction(() => window.__stubTables.menus[0].shop.filter((x) => x.got).length === 1, null, { timeout: 5000 }).catch(() => errors.push("décocher un article n’est pas enregistré"));
+  await page.click('[data-act="muncheck"]');
+  if ((await page.locator("#mdetail li.got").count()) !== 0) errors.push("« Tout décocher » laisse des articles barrés");
+  if (await page.evaluate(() => window.__stubTables.menus[0].shop.some((x) => x.got))) errors.push("« Tout décocher » n’est pas enregistré");
+
   await page.click('[data-act="mreuse"]');
   const reused = await page.locator('[data-act="swap"]').count();
   if (reused !== swaps) errors.push(`« Reprendre ce menu » affiche ${reused} repas au lieu de ${swaps}`);

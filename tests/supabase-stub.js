@@ -9,6 +9,8 @@
     recettes: () => ({ alg: [], ing: [], source_url: null }),
     menus: () => ({ created_by: session.user.email, people: [], shop: [] }),
   };
+  // Exposées au test de fumée pour vérifier ce qui est enregistré.
+  window.__stubTables = tables;
   let seq = 0;
   function query(table) {
     let op = "select", payload = null, filter = null, single = false, desc = false;
