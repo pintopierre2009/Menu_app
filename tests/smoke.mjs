@@ -1,6 +1,6 @@
 // Test de fumée : ouvre index.html dans Chromium sans réseau externe
 // (supabase-js est remplacé par tests/supabase-stub.js), parcourt les onglets,
-// génère un menu, le sauvegarde, l’affiche puis le supprime, et échoue si une erreur JavaScript apparaît.
+// choisit le nombre de jours et les repas, génère un menu, le sauvegarde, l’affiche puis le supprime, et échoue si une erreur JavaScript apparaît.
 import { chromium } from "playwright";
 import { pathToFileURL } from "node:url";
 import { readFile } from "node:fs/promises";
@@ -35,9 +35,37 @@ try {
   }
   await page.click('#tabs [data-v="menu"]');
   await page.click('[data-act="gen"]');
+  const def = await page.locator('[data-act="swap"]').count();
+  console.log(`menu par défaut : ${def} repas`);
+  if (def !== 10) errors.push(`menu par défaut : 10 repas attendus (5 jours × 2), ${def} trouvé(s)`);
+
+  // Choix du nombre de jours et des repas : 7 jours × 4 repas, puis 2 jours × 4 repas.
+  for (const k of ["pdj", "col"]) await page.click(`label:has([data-slot="${k}"])`);
+  await page.click('[data-act="dinc"]');
+  await page.click('[data-act="dinc"]');
+  if ((await page.textContent("#m-days")).trim() !== "7") errors.push("le nombre de jours ne monte pas à 7");
+  if (!(await page.locator('[data-act="dinc"]').isDisabled())) errors.push("le bouton « + » des jours reste actif à 7 jours");
+  await page.click('[data-act="gen"]');
+  const big = await page.locator('[data-act="swap"]').count();
+  console.log(`menu 7 jours × 4 repas : ${big} repas`);
+  if (big !== 28) errors.push(`28 repas attendus pour 7 jours × 4 repas, ${big} trouvé(s)`);
+  for (let i = 0; i < 5; i++) await page.click('[data-act="ddec"]');
+  await page.click('[data-act="gen"]');
   const swaps = await page.locator('[data-act="swap"]').count();
   console.log(`menu généré : ${swaps} repas`);
-  if (swaps === 0) errors.push("la génération du menu n’a produit aucun repas");
+  if (swaps !== 8) errors.push(`8 repas attendus pour 2 jours × 4 repas, ${swaps} trouvé(s)`);
+  const labels = await page.$$eval(".day:first-child .mh span", (els) => els.map((e) => e.textContent));
+  if (labels.join(",") !== "Petit-déjeuner,Déjeuner,Collation,Dîner") errors.push(`repas du jour 1 inattendus : ${labels.join(", ")}`);
+  const summary = await page.textContent("#m-summary");
+  if (!summary.includes("2 jours · petit-déjeuner, déjeuner, collation, dîner")) errors.push(`résumé du menu inattendu : ${summary}`);
+  await page.click('[data-act="swap"][data-k="0"]');
+  if ((await page.locator('[data-act="swap"]').count()) !== 8) errors.push("« Changer » a modifié le nombre de repas");
+  // Décocher tous les repas est refusé : il en reste toujours au moins un.
+  for (const k of ["pdj", "dej", "col"]) await page.click(`label:has([data-slot="${k}"])`);
+  await page.click('label:has([data-slot="din"])');
+  if (!(await page.isChecked('[data-slot="din"]'))) errors.push("le dernier repas coché a pu être décoché");
+  for (const k of ["pdj", "dej", "col"]) await page.click(`label:has([data-slot="${k}"])`);
+  await page.click('[data-act="gen"]');
 
   // Sauvegarde du menu, puis consultation et suppression dans l’onglet dédié.
   const order = tabs.join(",");
@@ -50,16 +78,21 @@ try {
   console.log(`menus sauvegardés : ${items}`);
   if (items !== 1) errors.push(`1 menu sauvegardé attendu, ${items} trouvé(s)`);
   const listText = await page.textContent("#app");
-  for (const t of ["Menu de test", "Créé le", "test@example.com"]) if (!listText.includes(t)) errors.push(`« ${t} » absent de la liste des menus sauvegardés`);
+  for (const t of ["Menu de test", "Créé le", "test@example.com", "2 jours · petit-déjeuner, déjeuner, collation, dîner · 8 repas"]) if (!listText.includes(t)) errors.push(`« ${t} » absent de la liste des menus sauvegardés`);
   await page.click('[data-act="mopen"]');
   const savedMeals = await page.locator("#mdetail .meal").count();
   const savedShop = await page.locator("#mdetail .shop li").count();
   console.log(`menu sauvegardé : ${savedMeals} repas, ${savedShop} articles`);
   if (savedMeals !== swaps) errors.push(`le menu sauvegardé affiche ${savedMeals} repas au lieu de ${swaps}`);
   if (savedShop === 0) errors.push("la liste de courses sauvegardée est vide");
+  const savedLabels = await page.$$eval("#mdetail .day:first-child .mh span", (els) => els.map((e) => e.textContent));
+  if (savedLabels.join(",") !== "Petit-déjeuner,Déjeuner,Collation,Dîner") errors.push(`repas du menu sauvegardé inattendus : ${savedLabels.join(", ")}`);
+  if (!(await page.textContent("#mdetail .shop")).includes("Pour 2 jours · petit-déjeuner, déjeuner, collation, dîner")) errors.push("la liste de courses sauvegardée n’indique pas les jours et les repas");
   await page.click('[data-act="mreuse"]');
   const reused = await page.locator('[data-act="swap"]').count();
   if (reused !== swaps) errors.push(`« Reprendre ce menu » affiche ${reused} repas au lieu de ${swaps}`);
+  if ((await page.textContent("#m-days")).trim() !== "2") errors.push("« Reprendre ce menu » ne remet pas le nombre de jours");
+  for (const k of ["pdj", "dej", "col", "din"]) if (!(await page.isChecked(`[data-slot="${k}"]`))) errors.push(`« Reprendre ce menu » ne recoche pas le repas ${k}`);
   await page.click('#tabs [data-v="saved"]');
   await page.click('[data-act="mdel"]');
   await page.click('[data-act="mdel"]');

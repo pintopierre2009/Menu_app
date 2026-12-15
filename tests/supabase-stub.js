@@ -25,6 +25,9 @@
         if (!rows) return Promise.resolve({ data: null, error: { message: "table inconnue" } }).then(resolve, reject);
         const match = (r) => !filter || r[filter[0]] === filter[1];
         let touched = [];
+        // Mêmes limites que la base pour les menus (1 à 7 jours, 28 repas au plus).
+        if (op === "insert" && table === "menus" && [].concat(payload).some((r) => r.days < 1 || r.days > 7 || r.meals.length > 28))
+          return Promise.resolve({ data: null, error: { message: "violates check constraint" } }).then(resolve, reject);
         if (op === "insert") {
           for (const r of [].concat(payload)) {
             seq++;
