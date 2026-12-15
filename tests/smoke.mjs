@@ -1,6 +1,6 @@
 // Test de fumée : ouvre index.html dans Chromium sans réseau externe
 // (supabase-js est remplacé par tests/supabase-stub.js), parcourt les onglets,
-// génère un menu et échoue si une erreur JavaScript apparaît.
+// génère un menu, le sauvegarde, l’affiche puis le supprime, et échoue si une erreur JavaScript apparaît.
 import { chromium } from "playwright";
 import { pathToFileURL } from "node:url";
 import { readFile } from "node:fs/promises";
@@ -38,6 +38,32 @@ try {
   const swaps = await page.locator('[data-act="swap"]').count();
   console.log(`menu généré : ${swaps} repas`);
   if (swaps === 0) errors.push("la génération du menu n’a produit aucun repas");
+
+  // Sauvegarde du menu, puis consultation et suppression dans l’onglet dédié.
+  const order = tabs.join(",");
+  if (!order.startsWith("menu,saved,")) errors.push(`ordre des onglets inattendu : ${order}`);
+  await page.fill("#m-name", "Menu de test");
+  await page.click('[data-act="msave"]');
+  await page.waitForSelector("text=est sauvegardé", { timeout: 5000 });
+  await page.click('#tabs [data-v="saved"]');
+  const items = await page.locator('[data-act="mopen"]').count();
+  console.log(`menus sauvegardés : ${items}`);
+  if (items !== 1) errors.push(`1 menu sauvegardé attendu, ${items} trouvé(s)`);
+  const listText = await page.textContent("#app");
+  for (const t of ["Menu de test", "Créé le", "test@example.com"]) if (!listText.includes(t)) errors.push(`« ${t} » absent de la liste des menus sauvegardés`);
+  await page.click('[data-act="mopen"]');
+  const savedMeals = await page.locator("#mdetail .meal").count();
+  const savedShop = await page.locator("#mdetail .shop li").count();
+  console.log(`menu sauvegardé : ${savedMeals} repas, ${savedShop} articles`);
+  if (savedMeals !== swaps) errors.push(`le menu sauvegardé affiche ${savedMeals} repas au lieu de ${swaps}`);
+  if (savedShop === 0) errors.push("la liste de courses sauvegardée est vide");
+  await page.click('[data-act="mreuse"]');
+  const reused = await page.locator('[data-act="swap"]').count();
+  if (reused !== swaps) errors.push(`« Reprendre ce menu » affiche ${reused} repas au lieu de ${swaps}`);
+  await page.click('#tabs [data-v="saved"]');
+  await page.click('[data-act="mdel"]');
+  await page.click('[data-act="mdel"]');
+  if ((await page.locator('[data-act="mopen"]').count()) !== 0) errors.push("le menu sauvegardé n’a pas été supprimé");
 } catch (e) {
   errors.push(e.message);
 } finally {

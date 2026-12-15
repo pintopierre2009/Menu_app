@@ -1,30 +1,51 @@
 // Remplace supabase-js pendant le test de fumée : un utilisateur connecté
-// et une table « profils » en mémoire (avec les mêmes valeurs par défaut
-// que le formulaire de profil), sans aucun appel réseau.
+// et des tables « profils », « recettes » et « menus » en mémoire (avec les
+// mêmes valeurs par défaut que la base), sans aucun appel réseau.
 (function () {
-  const rows = [];
+  const session = { user: { id: "u-test", email: "test@example.com" } };
+  const tables = { profils: [], recettes: [], menus: [] };
+  const defaults = {
+    profils: () => ({ diet: "omni", alg: [], ex: "", grossesse: false }),
+    recettes: () => ({ alg: [], ing: [], source_url: null }),
+    menus: () => ({ created_by: session.user.email, people: [], shop: [] }),
+  };
   let seq = 0;
   function query(table) {
-    let op = "select", payload = null, filter = null;
+    let op = "select", payload = null, filter = null, single = false, desc = false;
     const q = {
       select() { return q; },
-      order() { return q; },
+      order(_col, opts) { desc = !!(opts && opts.ascending === false); return q; },
+      single() { single = true; return q; },
       insert(v) { op = "insert"; payload = v; return q; },
       update(v) { op = "update"; payload = v; return q; },
       delete() { op = "delete"; return q; },
       eq(k, v) { filter = [k, v]; return q; },
       then(resolve, reject) {
+        const rows = tables[table];
+        if (!rows) return Promise.resolve({ data: null, error: { message: "table inconnue" } }).then(resolve, reject);
         const match = (r) => !filter || r[filter[0]] === filter[1];
-        if (table !== "profils") return Promise.resolve({ data: null, error: { message: "table inconnue" } }).then(resolve, reject);
-        if (op === "insert") for (const r of [].concat(payload)) rows.push({ id: "p" + ++seq, created_at: seq, diet: "omni", alg: [], ex: "", grossesse: false, ...r });
-        if (op === "update") rows.filter(match).forEach((r) => Object.assign(r, payload));
+        let touched = [];
+        if (op === "insert") {
+          for (const r of [].concat(payload)) {
+            seq++;
+            const row = { id: table[0] + seq, user_id: session.user.id, created_at: new Date(Date.UTC(2026, 0, 1, 0, 0, seq)).toISOString(), ...defaults[table](), ...r };
+            rows.push(row);
+            touched.push(row);
+          }
+        }
+        if (op === "update") { touched = rows.filter(match); touched.forEach((r) => Object.assign(r, payload)); }
         if (op === "delete") for (let i = rows.length - 1; i >= 0; i--) if (match(rows[i])) rows.splice(i, 1);
-        return Promise.resolve({ data: op === "select" ? rows.map((r) => ({ ...r })) : null, error: null }).then(resolve, reject);
+        let data = op === "select" ? rows.filter(match) : op === "delete" ? null : touched;
+        if (data) {
+          data = data.map((r) => structuredClone(r));
+          if (op === "select") data.sort((a, b) => (a.created_at < b.created_at ? -1 : 1) * (desc ? -1 : 1));
+          if (single) data = data[0] || null;
+        }
+        return Promise.resolve({ data, error: null }).then(resolve, reject);
       },
     };
     return q;
   }
-  const session = { user: { id: "u-test", email: "test@example.com" } };
   window.supabase = {
     createClient() {
       return {
@@ -34,6 +55,7 @@
           onAuthStateChange() { return { data: { subscription: { unsubscribe() {} } } }; },
           signOut: async () => ({ error: null }),
         },
+        functions: { invoke: async () => ({ data: null, error: { message: "indisponible pendant le test" } }) },
       };
     },
   };
