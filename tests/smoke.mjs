@@ -139,6 +139,19 @@ try {
   await page.click('[data-act="mdel"]');
   await page.click('[data-act="mdel"]');
   if ((await page.locator('[data-act="mopen"]').count()) !== 0) errors.push("le menu sauvegardé n’a pas été supprimé");
+
+  // Grossesse : plus de case à cocher dans les profils, seul le régime « Femme enceinte »
+  // applique les précautions alimentaires.
+  await page.click('#tabs [data-v="prof"]');
+  if ((await page.locator("#f-preg").count()) !== 0) errors.push("la case « Grossesse » est encore proposée dans les profils");
+  if ((await page.locator('#f-diet option[value="enceinte"]').textContent()) !== "Femme enceinte") errors.push("le régime « Femme enceinte » manque");
+  await page.click('#tabs [data-v="menu"]');
+  const preg = await page.evaluate(() => profiles.find((p) => p.diet === "enceinte").id);
+  await page.selectOption("#pp0", preg);
+  if (!(await page.textContent("#app")).includes("Précautions pendant la grossesse")) errors.push("le régime « Femme enceinte » n’affiche pas les précautions de grossesse");
+  await page.click('[data-act="gen"]');
+  const risky = await page.evaluate(() => meals.filter((m) => PREG_NO.test(m.d.t)).map((m) => m.d.n));
+  if (risky.length) errors.push(`plats déconseillés pendant la grossesse proposés : ${risky.join(", ")}`);
 } catch (e) {
   errors.push(e.message);
 } finally {
