@@ -1,13 +1,14 @@
 // Remplace supabase-js pendant le test de fumée : un utilisateur connecté
-// et des tables « profils », « recettes » et « menus » en mémoire (avec les
+// et des tables « profils », « recettes », « menus » et « favoris » en mémoire (avec les
 // mêmes valeurs par défaut que la base), sans aucun appel réseau.
 (function () {
   const session = { user: { id: "u-test", email: "test@example.com" } };
-  const tables = { profils: [], recettes: [], menus: [] };
+  const tables = { profils: [], recettes: [], menus: [], favoris: [] };
   const defaults = {
     profils: () => ({ diet: "omni", alg: [], ex: "", grossesse: false }),
     recettes: () => ({ alg: [], ing: [], source_url: null }),
     menus: () => ({ created_by: session.user.email, people: [], shop: [] }),
+    favoris: () => ({}),
   };
   // Exposées au test de fumée pour vérifier ce qui est enregistré.
   window.__stubTables = tables;
@@ -27,6 +28,9 @@
         if (!rows) return Promise.resolve({ data: null, error: { message: "table inconnue" } }).then(resolve, reject);
         const match = (r) => !filter || r[filter[0]] === filter[1];
         let touched = [];
+        // Clé primaire (user_id, plat) des favoris : pas de doublon.
+        if (op === "insert" && table === "favoris" && [].concat(payload).some((r) => rows.some((x) => x.plat === r.plat)))
+          return Promise.resolve({ data: null, error: { message: "duplicate key value violates unique constraint", code: "23505" } }).then(resolve, reject);
         // Mêmes limites que la base pour les menus (1 à 7 jours, 28 repas au plus).
         if (op === "insert" && table === "menus" && [].concat(payload).some((r) => r.days < 1 || r.days > 7 || r.meals.length > 28))
           return Promise.resolve({ data: null, error: { message: "violates check constraint" } }).then(resolve, reject);

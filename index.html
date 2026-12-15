@@ -69,6 +69,10 @@ fieldset{border:0;padding:0;margin:0 0 14px}
 .ing{list-style:none;padding:0;margin:10px 0 0;font-size:.9rem}.ing li{display:flex;justify-content:space-between;gap:10px;padding:2px 0;border-bottom:1px solid var(--line)}.ing li span:last-child{color:var(--muted);white-space:nowrap}
 .ok{color:var(--brand);font-weight:600;margin-left:10px}
 @media(max-width:700px){.saved .prof{flex-direction:column}}
+.dish{position:relative}.dish>.mh,.dish>.dn:first-of-type{padding-right:40px}
+.fav{position:absolute;top:8px;right:8px;width:36px;height:36px;display:grid;place-items:center;border:0;border-radius:50%;background:none;cursor:pointer;padding:0;color:var(--muted)}
+.fav:hover{background:var(--soft)}.fav svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linejoin:round}
+.fav[aria-pressed=true]{color:var(--f)}.fav[aria-pressed=true] svg{fill:currentColor}
 </style>
 </head>
 <body>
@@ -261,6 +265,7 @@ const sb=window.supabase?window.supabase.createClient(SB_URL,SB_KEY):null;
 let user=null,authMode='in',authMsg='',profiles=[];
 let group=store.get('menus-groupe',{n:2,sel:[]});
 let rd=null,rurl='',rmsg='',rbusy=false,shop=null,shopKey='',extras=[],shopMsg='';
+let favs=new Set(),favMsg='';
 let saved=[],savedErr='',savedOpen=null,savedMsg='',menuName='',saveMsg='';
 let opts=store.get('menus-options',{days:5,slots:['dej','din']});
 let dq='',dcat='all',dprof='',tab='menu',days=Math.min(7,Math.max(1,+opts.days||5)),slots=SLOTS.map(x=>x.k).filter(k=>(opts.slots||[]).includes(k)),meals=null,pool=[],err='',msg='',confirmId=null;
@@ -397,15 +402,21 @@ function profView(){
   <section class="card"><h2>Profils enregistrés</h2>${list}</section></div>`;
 }
 const algName=a=>(ALG.find(x=>x[0]===a)||[a,a])[1];
+// Plats favoris (table « favoris ») : un plat de l’application est repéré par son nom,
+// une recette personnelle par son identifiant, un dessert par « dessert: » suivi de son nom.
+const favKey=d=>d.id?'r:'+d.id:d.c?d.n:'dessert:'+d.n;
+const STAR='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.8l2.8 5.8 6.3.9-4.6 4.4 1.1 6.3L12 17.2l-5.6 3 1.1-6.3-4.6-4.4 6.3-.9z"/></svg>';
+const favBtn=d=>{const k=favKey(d),on=favs.has(k);return `<button type="button" class="fav" data-act="fav" data-k="${esc(k)}" aria-pressed="${on}" aria-label="${on?'Retirer':'Ajouter'} « ${esc(d.n)} » ${on?'des':'aux'} favoris" title="${on?'Retirer des favoris':'Ajouter aux favoris'}">${STAR}</button>`};
 function dishList(){
   const q=dq.trim().toLowerCase(),pr=dprof&&profiles.find(p=>p.id===dprof);
-  const ds=DISHES.filter(d=>(dcat==='all'||d.c===dcat||(dcat==='mine'&&d.mine))&&(!q||d.t.includes(q))&&(!pr||ok(d,pr)));
-  const de=(dcat==='all'||dcat==='dessert')&&!dcat.startsWith('mine')?DESSERTS.filter(d=>(!q||d.t.includes(q))&&(!pr||okDessert(d,pr))):[];
+  const fv=dcat==='fav';
+  const ds=DISHES.filter(d=>(dcat==='all'||d.c===dcat||(dcat==='mine'&&d.mine)||(fv&&favs.has(favKey(d))))&&(!q||d.t.includes(q))&&(!pr||ok(d,pr)));
+  const de=dcat==='all'||dcat==='dessert'||fv?DESSERTS.filter(d=>(!fv||favs.has(favKey(d)))&&(!q||d.t.includes(q))&&(!pr||okDessert(d,pr))):[];
   const al=d=>d.alg.length?`<p class="ds">Allergènes : ${d.alg.map(algName).join(', ')}</p>`:'<p class="ds">Aucun allergène majeur</p>';
-  let out=`<p class="note" role="status">${ds.length+de.length} plat${ds.length+de.length>1?'s':''}${pr?' compatible'+(ds.length+de.length>1?'s':'')+' avec « '+esc(pr.name)+' »':''}</p>`;
-  if(dcat!=='dessert'&&ds.length)out+=`<div class="days">${ds.map(d=>`<article class="day"><p class="mh" style="margin:0">${CAT[d.c]}${d.mine?' · <strong>Ma recette</strong>':''}</p><p class="dn">${esc(d.n)}</p>${bar(d)}<ul class="ing">${d.ing.map(i=>`<li><span>${esc(i.n)}</span><span>${fmtQ(i)}</span></li>`).join('')}</ul>${d.tags.length?`<p class="ds">${d.tags.map(t=>TAGL[t]).join(', ')}</p>`:''}${al(d)}${d.mine?`${/^https?:/.test(d.url)?`<p class="ds"><a href="${esc(d.url)}" target="_blank" rel="noopener">Voir la recette d’origine</a></p>`:''}<div class="row" style="margin-top:10px"><button class="btn small" data-act="redit" data-id="${d.id}">Modifier</button><button class="btn small" data-act="rdel" data-id="${d.id}">${confirmId===d.id?'Confirmer':'Supprimer'}</button></div>`:''}</article>`).join('')}</div>`;
-  if(de.length)out+=`<h2 style="margin-top:22px">Desserts</h2><div class="days">${de.map(d=>`<article class="day"><p class="dn" style="margin-top:0">${esc(d.n)}</p>${al(d)}</article>`).join('')}</div>`;
-  if(!ds.length&&!de.length)out+=`<div class="card alert">Aucun plat ne correspond à ces critères.</div>`;
+  let out=`${favMsg?`<div class="card alert" role="alert">${esc(favMsg)}</div>`:''}<p class="note" role="status">${ds.length+de.length} plat${ds.length+de.length>1?'s':''}${pr?' compatible'+(ds.length+de.length>1?'s':'')+' avec « '+esc(pr.name)+' »':''}</p>`;
+  if(dcat!=='dessert'&&ds.length)out+=`<div class="days">${ds.map(d=>`<article class="day dish">${favBtn(d)}<p class="mh" style="margin:0">${CAT[d.c]}${d.mine?' · <strong>Ma recette</strong>':''}</p><p class="dn">${esc(d.n)}</p>${bar(d)}<ul class="ing">${d.ing.map(i=>`<li><span>${esc(i.n)}</span><span>${fmtQ(i)}</span></li>`).join('')}</ul>${d.tags.length?`<p class="ds">${d.tags.map(t=>TAGL[t]).join(', ')}</p>`:''}${al(d)}${d.mine?`${/^https?:/.test(d.url)?`<p class="ds"><a href="${esc(d.url)}" target="_blank" rel="noopener">Voir la recette d’origine</a></p>`:''}<div class="row" style="margin-top:10px"><button class="btn small" data-act="redit" data-id="${d.id}">Modifier</button><button class="btn small" data-act="rdel" data-id="${d.id}">${confirmId===d.id?'Confirmer':'Supprimer'}</button></div>`:''}</article>`).join('')}</div>`;
+  if(de.length)out+=`<h2 style="margin-top:22px">Desserts</h2><div class="days">${de.map(d=>`<article class="day dish">${favBtn(d)}<p class="dn" style="margin-top:0">${esc(d.n)}</p>${al(d)}</article>`).join('')}</div>`;
+  if(!ds.length&&!de.length)out+=`<div class="card alert">${fv&&!favs.size?'Aucun favori pour l’instant. Touchez l’étoile en haut à droite d’un plat pour l’ajouter à vos favoris.':'Aucun plat ne correspond à ces critères.'}</div>`;
   return out}
 function recEditor(){
   if(!rd)return `<section class="card"><h2>Ajouter une recette</h2><p class="note" style="margin-top:0">Collez l’adresse d’une recette (Marmiton, 750g, Cuisine AZ, Journal des Femmes, Ricardo…) : le nom et les ingrédients sont repris et ramenés à une portion. Vous vérifiez tout avant d’enregistrer.</p>
@@ -425,7 +436,7 @@ function platsView(){
   return recEditor()+`<section class="card"><h2>Plats de l’application</h2><p class="note" style="margin-top:0">${DISHES.length} plats (dont ${mine.length} de vos recettes) et ${DESSERTS.length} desserts servent à composer les menus. Les quantités sont données pour une portion adulte.</p>
   <div class="grid2"><div class="field"><label for="d-q">Rechercher un plat ou un ingrédient</label><input type="text" id="d-q" value="${esc(dq)}" placeholder="Ex. saumon, lentilles"></div>
   <div class="field"><label for="d-prof">Compatibles avec le profil</label><select id="d-prof"><option value="">Tous les plats</option>${profiles.map(p=>`<option value="${p.id}"${p.id===dprof?' selected':''}>${esc(p.name)}</option>`).join('')}</select></div></div>
-  <div class="seg" style="margin-bottom:0">${[['all','Tous'],...Object.entries(CAT),['dessert','Desserts'],['mine','Mes recettes']].map(([k,v])=>`<button data-act="dcat" data-v="${k}" aria-pressed="${dcat===k}">${v}</button>`).join('')}</div></section>
+  <div class="seg" style="margin-bottom:0">${[['all','Tous'],...Object.entries(CAT),['dessert','Desserts'],['mine','Mes recettes'],['fav','★ Favoris'+(favs.size?` (${favs.size})`:'')]].map(([k,v])=>`<button data-act="dcat" data-v="${k}" aria-pressed="${dcat===k}">${v}</button>`).join('')}</div></section>
   <div id="dlist">${dishList()}</div>`}
 function authView(){
   const up=authMode==='up';
@@ -459,6 +470,14 @@ document.addEventListener('click',async e=>{
   else if(a==='dinc'&&days<7){days++;saveO();meals=null}
   else if(a==='ddec'&&days>1){days--;saveO();meals=null}
   else if(a==='dcat')dcat=b.dataset.v;
+  else if(a==='fav'){
+    // Mise à jour immédiate de l’étoile, puis enregistrement ; on revient en arrière si la base refuse.
+    const k=b.dataset.k,on=!favs.has(k);if(on)favs.add(k);else favs.delete(k);favMsg='';
+    const sc=window.scrollY;render();window.scrollTo(0,sc);document.querySelector(`.fav[data-k="${CSS.escape(k)}"]`)?.focus({preventScroll:true});
+    const {error}=on?await sb.from('favoris').insert({plat:k}):await sb.from('favoris').delete().eq('plat',k);
+    if(error&&!(on&&/duplicate|23505/.test(error.message+' '+(error.code||'')))){if(on)favs.delete(k);else favs.add(k);favMsg='Favori non enregistré : '+error.message}
+    else return;
+  }
   else if(a==='rimport'){
     rurl=$('#r-url').value.trim();if(!rurl){rmsg='Collez d’abord l’adresse d’une recette.';render();$('#r-url').focus();return}
     rbusy=true;rmsg='';render();
@@ -555,11 +574,12 @@ document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.id==='r-url
 let shopQueue=Promise.resolve();
 function saveShopState(s){const shop=s.shop.map(x=>({...x}));const p=shopQueue.then(()=>sb.from('menus').update({shop}).eq('id',s.id));shopQueue=p.catch(()=>{});return p.then(r=>r||{error:null},e=>({error:{message:String(e&&e.message||e)}}))}
 async function loadRecipes(){const {data,error}=await sb.from('recettes').select('*').order('created_at');if(!error)setMine(data||[])}
+async function loadFavs(){const {data,error}=await sb.from('favoris').select('plat');favs=new Set(error?[]:(data||[]).map(r=>r.plat))}
 async function loadSaved(){const {data,error}=await sb.from('menus').select('*').order('created_at',{ascending:false});savedErr=error?'Chargement des menus sauvegardés impossible : '+error.message:'';saved=error?[]:(data||[])}
-async function boot(){await Promise.all([loadProfiles(),loadRecipes(),loadSaved()]);tab=profiles.length?'menu':'prof';render()}
+async function boot(){await Promise.all([loadProfiles(),loadRecipes(),loadSaved(),loadFavs()]);tab=profiles.length?'menu':'prof';render()}
 async function init(){
   if(!sb){render();return}
-  sb.auth.onAuthStateChange((ev,ss)=>{const u=ss?ss.user:null;if((u&&u.id)===(user&&user.id))return;user=u;meals=null;if(u)setTimeout(boot,0);else{profiles=[];setMine([]);saved=[];savedOpen=null;savedErr='';rd=null;extras=[];render()}});
+  sb.auth.onAuthStateChange((ev,ss)=>{const u=ss?ss.user:null;if((u&&u.id)===(user&&user.id))return;user=u;meals=null;if(u)setTimeout(boot,0);else{profiles=[];setMine([]);saved=[];favs=new Set();favMsg='';savedOpen=null;savedErr='';rd=null;extras=[];render()}});
   const {data}=await sb.auth.getSession();
   if(!user&&data.session){user=data.session.user;await boot()}else if(!user)render();
 }

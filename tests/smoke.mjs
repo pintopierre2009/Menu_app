@@ -2,7 +2,8 @@
 // (supabase-js est remplacé par tests/supabase-stub.js), parcourt les onglets,
 // choisit le nombre de jours et les repas, génère un menu, vérifie le classement
 // de la liste de courses par rayon, sauvegarde le menu, coche des articles pendant
-// les courses (état enregistré en base), l’affiche puis le supprime, et échoue si
+// les courses (état enregistré en base), l’affiche puis le supprime, met des
+// plats en favori avec l’étoile et les filtre (état enregistré en base), et échoue si
 // une erreur JavaScript apparaît.
 import { chromium } from "playwright";
 import { pathToFileURL } from "node:url";
@@ -139,6 +140,35 @@ try {
   await page.click('[data-act="mdel"]');
   await page.click('[data-act="mdel"]');
   if ((await page.locator('[data-act="mopen"]').count()) !== 0) errors.push("le menu sauvegardé n’a pas été supprimé");
+
+  // Favoris : l’étoile d’une carte de plat l’ajoute aux favoris (enregistré en base),
+  // le filtre « Favoris » ne montre qu’eux, et on les retrouve après rechargement.
+  await page.click('#tabs [data-v="plats"]');
+  const cards = await page.locator("#dlist article.dish").count();
+  const stars = await page.locator('#dlist article.dish > [data-act="fav"]').count();
+  console.log(`plats : ${cards} cartes, ${stars} étoiles`);
+  if (!cards || stars !== cards) errors.push(`une étoile par carte attendue : ${stars} étoile(s) pour ${cards} carte(s)`);
+  const star = (n) => page.locator(`#dlist article.dish:has(.dn:text-is("${n}")) [data-act="fav"]`);
+  for (const n of ["Saumon, riz & brocolis", "Poire pochée"]) {
+    await star(n).click();
+    if ((await star(n).getAttribute("aria-pressed")) !== "true") errors.push(`l’étoile de « ${n} » ne s’allume pas`);
+  }
+  await page.waitForFunction(() => window.__stubTables.favoris.length === 2, null, { timeout: 5000 }).catch(() => errors.push("les favoris ne sont pas enregistrés en base"));
+  const favRows = await page.evaluate(() => window.__stubTables.favoris.map((r) => r.plat).sort().join("|"));
+  if (favRows !== "Saumon, riz & brocolis|dessert:Poire pochée") errors.push(`favoris enregistrés inattendus : ${favRows}`);
+  const favBtn = page.locator('[data-act="dcat"][data-v="fav"]');
+  if ((await favBtn.textContent()).trim() !== "★ Favoris (2)") errors.push(`libellé du filtre favoris inattendu : ${await favBtn.textContent()}`);
+  await favBtn.click();
+  const favNames = await page.$$eval("#dlist article.dish .dn", (els) => els.map((e) => e.textContent).sort().join("|"));
+  if (favNames !== "Poire pochée|Saumon, riz & brocolis") errors.push(`le filtre « Favoris » affiche : ${favNames}`);
+  // Rechargement depuis la base (comme sur un autre appareil).
+  await page.evaluate(async () => { await loadFavs(); render(); });
+  if ((await page.locator("#dlist article.dish").count()) !== 2) errors.push("les favoris ne sont pas retrouvés après rechargement");
+  await star("Saumon, riz & brocolis").click();
+  await star("Poire pochée").click();
+  await page.waitForFunction(() => window.__stubTables.favoris.length === 0, null, { timeout: 5000 }).catch(() => errors.push("retirer un favori n’est pas enregistré"));
+  if (!(await page.textContent("#dlist")).includes("Aucun favori pour l’instant")) errors.push("le filtre « Favoris » vide n’explique pas comment ajouter un favori");
+  await page.click('[data-act="dcat"][data-v="all"]');
 
   // Grossesse : plus de case à cocher dans les profils, seul le régime « Femme enceinte »
   // applique les précautions alimentaires.
