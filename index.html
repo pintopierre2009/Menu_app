@@ -33,7 +33,7 @@ button,select,input{font:inherit;color:inherit}
 .stepper button{width:40px;height:40px;border-radius:50%;border:1px solid var(--line);background:var(--soft);font-size:1.3rem;cursor:pointer}
 .people{list-style:none;padding:0;margin:0;display:grid;gap:8px}
 .people li{display:flex;align-items:center;gap:10px}.people label{min-width:90px;color:var(--muted)}
-select,input[type=text]{width:100%;padding:9px 10px;border:1px solid var(--line);border-radius:10px;background:var(--bg)}
+select,input[type=text],input[type=email],input[type=password]{width:100%;padding:9px 10px;border:1px solid var(--line);border-radius:10px;background:var(--bg)}
 .seg{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:16px}
 .seg button{padding:8px 14px;border-radius:99px;border:1px solid var(--line);background:var(--bg);cursor:pointer;font-weight:500}
 .seg button[aria-pressed=true]{background:var(--brand);color:var(--brand-ink);border-color:var(--brand)}
@@ -64,9 +64,11 @@ fieldset{border:0;padding:0;margin:0 0 14px}
 <main>
 <h1>Menus équilibrés</h1>
 <p class="lead">Créez des profils alimentaires, indiquez qui est à table, et obtenez un menu varié avec la liste de courses.</p>
-<div class="tabs" role="tablist"><button role="tab" data-act="tab" data-v="menu">Menu</button><button role="tab" data-act="tab" data-v="prof">Profils</button></div>
+<div id="bar"></div>
+<div class="tabs" id="tabs" role="tablist"><button role="tab" data-act="tab" data-v="menu">Menu</button><button role="tab" data-act="tab" data-v="prof">Profils</button></div>
 <div id="app"></div>
 </main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.0/dist/umd/supabase.min.js"></script>
 <script>
 const RAW=[
 ['Poulet rôti, pommes de terre & haricots verts','volaille','','Cuisse de poulet:150:p;Pommes de terre:200:f;Haricots verts:150:l'],
@@ -104,11 +106,20 @@ const CYC=['legumes','poisson','volaille','vegetal','oeuf','viande','poisson','l
 const $=s=>document.querySelector(s);
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const store={get(k,d){try{const v=localStorage.getItem(k);return v==null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
-let profiles=store.get('menus-profils',null)||[{id:'p1',name:'Adulte',diet:'omni',alg:[],ex:'',portion:1},{id:'p2',name:'Enfant',diet:'omni',alg:[],ex:'',portion:0.6}];
-let group=store.get('menus-groupe',{n:2,sel:['p1','p1']});
-let tab=profiles.length?'menu':'prof',days=5,meals=null,pool=[],err='',msg='',confirmId=null;
+const SB_URL='https://pcrbucjkctgptjbwljuz.supabase.co',SB_KEY='sb_publishable_NK3mwulflYt2S0k5gHmepQ_Z-jxynOi';
+const sb=window.supabase?window.supabase.createClient(SB_URL,SB_KEY):null;
+let user=null,authMode='in',authMsg='',profiles=[];
+let group=store.get('menus-groupe',{n:2,sel:[]});
+let tab='menu',days=5,meals=null,pool=[],err='',msg='',confirmId=null;
+const toP=r=>({id:r.id,name:r.name,diet:r.diet,alg:r.alg||[],ex:r.ex||'',portion:Number(r.portion)});
+async function loadProfiles(){
+  let {data,error}=await sb.from('profils').select('*').order('created_at');
+  if(error){err='Chargement impossible : '+error.message;return}
+  if(!data.length){await sb.from('profils').insert([{name:'Adulte',portion:1},{name:'Enfant',portion:0.6}]);({data}=await sb.from('profils').select('*').order('created_at'))}
+  profiles=(data||[]).map(toP);
+}
 let draft={id:null,name:'',diet:'omni',alg:[],ex:'',portion:1};
-const saveP=()=>store.set('menus-profils',profiles),saveG=()=>store.set('menus-groupe',group);
+const saveG=()=>store.set('menus-groupe',group);
 const prof=id=>profiles.find(p=>p.id===id)||profiles[0];
 const people=()=>Array.from({length:group.n},(_,i)=>prof(group.sel[i]));
 const exList=p=>p.ex.toLowerCase().split(',').map(s=>s.trim()).filter(Boolean);
@@ -174,13 +185,33 @@ function profView(){
   <button class="btn primary" data-act="saveP">Enregistrer le profil</button>${d.id?' <button class="btn" data-act="cancel">Annuler</button>':''}<span class="ok" role="status">${msg}</span></section>
   <section class="card"><h2>Profils enregistrés</h2>${list}</section></div>`;
 }
+function authView(){
+  const up=authMode==='up';
+  return `<section class="card" style="max-width:420px"><h2>${up?'Créer un compte':'Se connecter'}</h2><p class="note">Vos profils sont enregistrés sur votre compte et accessibles depuis n’importe quel navigateur.</p>
+  <div class="field"><label for="a-mail">Adresse e-mail</label><input type="email" id="a-mail" autocomplete="email"></div>
+  <div class="field"><label for="a-pass">Mot de passe (6 caractères minimum)</label><input type="password" id="a-pass" autocomplete="${up?'new-password':'current-password'}"></div>
+  <button class="btn primary" data-act="auth">${up?'Créer le compte':'Se connecter'}</button> <button class="btn" data-act="authmode">${up?'J’ai déjà un compte':'Créer un compte'}</button>
+  <p id="amsg" role="alert" class="note" style="margin-bottom:0"></p></section>`}
 function render(){
+  $('#tabs').style.display=user?'flex':'none';
+  $('#bar').innerHTML=user?`<p class="note" style="margin:0 0 10px;text-align:right">${esc(user.email)} <button class="btn small" data-act="logout">Se déconnecter</button></p>`:'';
   document.querySelectorAll('.tabs button').forEach(b=>b.setAttribute('aria-selected',b.dataset.v===tab));
-  $('#app').innerHTML=tab==='menu'?menuView():profView();
+  $('#app').innerHTML=!sb?'<div class="card alert">Le service de connexion n’a pas pu être chargé. Rechargez la page.</div>':!user?authView():tab==='menu'?menuView():profView();
 }
-document.addEventListener('click',e=>{
+document.addEventListener('click',async e=>{
   const b=e.target.closest('[data-act]');if(!b)return;const a=b.dataset.act;
-  if(a==='tab'){tab=b.dataset.v;msg='';confirmId=null}
+  if(a==='authmode'){authMode=authMode==='in'?'up':'in';authMsg=''}
+  else if(a==='logout'){await sb.auth.signOut();return}
+  else if(a==='auth'){
+    const em=$('#a-mail').value.trim(),pw=$('#a-pass').value,m=$('#amsg');
+    if(!em||pw.length<6){m.textContent='Saisissez une adresse e-mail et un mot de passe de 6 caractères minimum.';return}
+    m.textContent='Connexion en cours…';
+    const r=authMode==='up'?await sb.auth.signUp({email:em,password:pw}):await sb.auth.signInWithPassword({email:em,password:pw});
+    if(r.error){m.textContent=/invalid login/i.test(r.error.message)?'E-mail ou mot de passe incorrect.':r.error.message;return}
+    if(authMode==='up'&&!r.data.session){m.textContent='Compte créé. Cliquez sur le lien reçu par e-mail pour le confirmer, puis connectez-vous.';return}
+    return;
+  }
+  else if(a==='tab'){tab=b.dataset.v;msg='';confirmId=null}
   else if(a==='inc'&&group.n<10){group.n++;group.sel[group.n-1]=group.sel[group.n-2]||profiles[0].id;saveG();meals=null}
   else if(a==='dec'&&group.n>1){group.n--;saveG();meals=null}
   else if(a==='days'){days=+b.dataset.v;meals=null}
@@ -188,12 +219,15 @@ document.addEventListener('click',e=>{
   else if(a==='swap')swap(+b.dataset.k);
   else if(a==='edit'){const p=prof(b.dataset.id);draft={...p,alg:[...p.alg]};msg='';confirmId=null}
   else if(a==='cancel'){draft={id:null,name:'',diet:'omni',alg:[],ex:'',portion:1};msg=''}
-  else if(a==='del'){if(confirmId!==b.dataset.id)confirmId=b.dataset.id;else{profiles=profiles.filter(p=>p.id!==b.dataset.id);saveP();confirmId=null;meals=null;if(draft.id===b.dataset.id)draft={id:null,name:'',diet:'omni',alg:[],ex:'',portion:1};if(profiles.length)group.sel=group.sel.map(s=>prof(s).id);saveG()}}
+  else if(a==='del'){if(confirmId!==b.dataset.id)confirmId=b.dataset.id;else{const {error}=await sb.from('profils').delete().eq('id',b.dataset.id);if(error){msg='Suppression impossible : '+error.message;confirmId=null;render();return}profiles=profiles.filter(p=>p.id!==b.dataset.id);confirmId=null;meals=null;if(draft.id===b.dataset.id)draft={id:null,name:'',diet:'omni',alg:[],ex:'',portion:1};if(profiles.length)group.sel=group.sel.map(s=>prof(s).id);saveG()}}
   else if(a==='saveP'){
     draft.name=$('#f-name').value.trim();draft.ex=$('#f-ex').value.trim();
     if(!draft.name){$('#f-name').focus();msg='Donnez un nom au profil.';render();return}
-    const p={...draft,id:draft.id||'p'+Date.now(),portion:+draft.portion};
-    profiles=draft.id?profiles.map(x=>x.id===p.id?p:x):[...profiles,p];saveP();meals=null;
+    const row={name:draft.name,diet:draft.diet,alg:draft.alg,ex:draft.ex,portion:+draft.portion};
+    const q=draft.id?sb.from('profils').update(row).eq('id',draft.id):sb.from('profils').insert(row);
+    const {data,error}=await q.select().single();
+    if(error){msg='Enregistrement impossible : '+error.message;render();return}
+    const p=toP(data);profiles=draft.id?profiles.map(x=>x.id===p.id?p:x):[...profiles,p];meals=null;
     draft={id:null,name:'',diet:'omni',alg:[],ex:'',portion:1};msg='Profil enregistré.';
   }
   render();
@@ -206,7 +240,15 @@ document.addEventListener('change',e=>{
   else if(t.id==='f-por')draft.portion=+t.value;
 });
 document.addEventListener('input',e=>{if(e.target.id==='f-name')draft.name=e.target.value;if(e.target.id==='f-ex')draft.ex=e.target.value});
-render();
+document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.id==='a-pass')document.querySelector('[data-act=auth]').click()});
+async function boot(){await loadProfiles();tab=profiles.length?'menu':'prof';render()}
+async function init(){
+  if(!sb){render();return}
+  sb.auth.onAuthStateChange((ev,ss)=>{const u=ss?ss.user:null;if((u&&u.id)===(user&&user.id))return;user=u;meals=null;if(u)setTimeout(boot,0);else{profiles=[];render()}});
+  const {data}=await sb.auth.getSession();
+  if(!user&&data.session){user=data.session.user;await boot()}else if(!user)render();
+}
+init();
 </script>
 </body>
 </html>
