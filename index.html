@@ -2,7 +2,7 @@
 <html lang="fr">
 <head>
 <meta charset="utf-8">
-<title>Menus équilibrés</title>
+<title>Création de menus</title>
 <meta name="claude:search" content="Application de planification de repas : on choisit le nombre de personnes, on attribue à chacune un profil alimentaire enregistré (régime, allergies, portions) et l’outil génère un menu équilibré de 1 à 7 jours, avec les repas choisis (petit-déjeuner, déjeuner, collation, dîner), avec une liste de courses modifiable, exportable vers Google Keep. On peut importer ses propres recettes depuis une URL (Marmiton, 750g…). Proche d’un planificateur de menus hebdomadaires ou d’un meal planner.">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@500;700&family=Figtree:wght@400;500;600&display=swap">
@@ -50,6 +50,10 @@ select,input[type=text],input[type=email],input[type=password],input[type=url],i
 .shop li{display:flex;justify-content:space-between;gap:10px;padding:3px 0;border-bottom:1px solid var(--line);break-inside:avoid}
 .shop li{align-items:center}.shop li label{display:flex;gap:8px;align-items:center;flex:1;cursor:pointer}.shop li.off label span{text-decoration:line-through;color:var(--muted)}
 .shop .qty{width:120px;padding:4px 8px;text-align:right}.shop ul{columns:1}
+.shop li input[type=checkbox]{width:20px;height:20px;flex-shrink:0;accent-color:var(--brand)}
+.shop li.got label span{text-decoration:line-through;color:var(--muted)}.shop li.got{opacity:.55}
+.shop h3 small{font:500 .85rem Figtree,sans-serif;color:var(--muted);margin-left:6px}
+.prog{font-weight:600;margin:0 0 6px}
 .row{display:flex;gap:8px;align-items:center}
 .ring{display:grid;grid-template-columns:1fr 90px 90px 120px auto;gap:6px;margin-bottom:6px}
 @media(max-width:700px){.ring{grid-template-columns:1fr 1fr 1fr auto}.ring input:first-child{grid-column:1/-1}}
@@ -69,7 +73,7 @@ fieldset{border:0;padding:0;margin:0 0 14px}
 </head>
 <body>
 <main>
-<h1>Menus équilibrés</h1>
+<h1>Création de menus</h1>
 <p class="lead">Créez des profils alimentaires, indiquez qui est à table, et obtenez un menu varié avec la liste de courses.</p>
 <div id="bar"></div>
 <div class="tabs" id="tabs" role="tablist"><button type="button" role="tab" data-act="tab" data-v="menu">Menu</button><button type="button" role="tab" data-act="tab" data-v="saved">Menus sauvegardés</button><button type="button" role="tab" data-act="tab" data-v="prof">Profils</button><button type="button" role="tab" data-act="tab" data-v="plats">Plats</button></div>
@@ -225,6 +229,26 @@ function parseIng(line,serv){
   const qq=q*k/(serv||1);
   return{n,q:u==='g'?Math.max(1,Math.round(qq)):Math.round(qq*100)/100,u,r:guessRole(n)};
 }
+// Rayons du supermarché, dans l’ordre d’un parcours en magasin (surgelés à la fin).
+// Le rayon d’un article est déduit de son nom (sans accents) : premier motif reconnu.
+const AISLES=[['fl','Fruits et légumes'],['bo','Boulangerie'],['vi','Viande et volaille'],['po','Poisson et fruits de mer'],['cr','Crèmerie et œufs'],['tr','Frais et traiteur'],['es','Épicerie salée'],['su','Épicerie sucrée'],['bs','Boissons'],['sg','Surgelés'],['au','Autres']];
+const AISLE_RX=[
+  ['sg',/\b(surgel\w*|glaces?|poelee de legumes|edamame)\b/],
+  ['bs',/\b(boissons?|jus|eaux?|sirops?|sodas?|the|cafe|tisanes?|lait d'(amande|avoine|soja|riz))\b/],
+  ['es',/\b(lait de coco|tomates? (concassees|pelees)|coulis|concentre de tomates?|haricots? (rouges?|blancs?|noirs?|coco)|pois (chiches|casses)|lentilles?|flageolets?|sauces?|conserves?|bouillons?)\b/],
+  ['su',/\b(abricots? secs?|raisins? secs?|fruits? secs?|pruneaux?|dattes?|compotes?|confitures?|miel|muesli|granola|flocons|cereales|chocolat|cacao|biscuits?|galettes? de riz|puree d'amande|amandes?|noisettes?|noix(?! de (coco|muscade))|sucre(?! ajoute))\b/],
+  ['tr',/\b(tofu|tempeh|seitan|houmous|falafels?|pates? (brisee|feuilletee|sablee|a pizza)|gnocchis?|raviolis?|tarama|guacamole)\b/],
+  ['po',/\b(saumon|thon|cabillaud|colin|lieu|merlu|truites?|sardines?|maquereaux?|poissons?|crevettes?|moules?|calamars?|encornets?|seiches?|poulpes?|saint-jacques|crabes?|homards?|langoustines?|dorades?|daurades?|anchois|harengs?|eglefin|haddock|fruits de mer|gambas|bar|soles?|lotte|raie|panga|tilapia|surimi|huitres?)\b/],
+  ['vi',/\b(poulet|dinde|canard|pintade|cailles?|volailles?|chapon|coquelet|boeuf|veau|porc|agneau|mouton|jambon|lardons?|saucisses?|chorizo|merguez|bacon|lapin|viandes?|steaks?|rumsteck|filet mignon|escalopes?|gigot|paleron)\b/],
+  ['cr',/\b(laits?|yaourts?|fromages?|beurre|creme|oeufs?|comte|emmental|gruyere|mozzarella|ricotta|parmesan|feta|chevre|mascarpone|skyr|petits?-suisses?|camembert|brie|raclette|kefir)\b/],
+  ['bo',/\b(pains?|baguettes?|brioches?|croissants?|biscottes?)\b/],
+  ['es',/\b(riz|pates?|spaghettis?|tagliatelles?|penne|macaronis?|coquillettes|lasagnes?|nouilles|semoule|couscous|quinoa|boulgour|ble|polenta|farine|huiles?|vinaigre|moutarde|epices?|sel|poivre|curry|cumin|paprika|graines?|cacahuetes?|olives?|cornichons?|chapelure|levure|mais|tahini|ketchup|mayonnaise|vermicelles?)\b/],
+  ['fl',/\b(tomates?|courgettes?|aubergines?|poivrons?|carottes?|oignons?|echalotes?|poireaux?|epinards?|brocolis?|chou|choux|haricots? verts?|petits? pois|champignons?|salades?|laitue|concombres?|celeri|fenouil|navets?|potiron|potimarron|courges?|butternut|betteraves?|radis|asperges?|artichauts?|endives?|blettes?|ail|legumes?|ratatouille|avocats?|cresson|roquette|mache|persil|coriandre|basilic|ciboulette|menthe|aneth|panais|topinambours?|citrouille|pousses|pommes?|poires?|bananes?|oranges?|clementines?|mandarines?|kiwis?|citrons?|fruits?|fraises?|framboises?|myrtilles?|raisins?|peches?|abricots?|prunes?|cerises?|melons?|pasteques?|ananas|mangues?|grenades?|figues?|patates?|gingembre)\b/]];
+const plain=n=>String(n).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/œ/g,'oe').replace(/’/g,"'");
+const aisleOf=n=>{const t=plain(n);return(AISLE_RX.find(([,re])=>re.test(t))||['au'])[0]};
+// Articles regroupés par rayon : [[nom du rayon, articles], …], rayons vides omis.
+const byAisle=items=>AISLES.map(([k,t])=>[t,items.filter(x=>aisleOf(x.n)===k)]).filter(([,it])=>it.length);
+const shopLine=x=>{const q=String(x.qty||'').trim();return q&&q!=='à prévoir'?`${x.n} : ${q}`:x.n};
 const fmtQ=i=>!i.q?'à prévoir':i.u==='pce'?Math.round(i.q*100)/100+(i.q>1?' pièces':' pièce'):i.q+' g';
 const DIETS={omni:'Sans régime particulier',pesc:'Pescétarien',vege:'Végétarien',vegan:'Végétalien',enceinte:'Femme enceinte'};
 const PORT={'1':'Adulte','0.6':'Enfant','0.8':'Petit appétit','1.3':'Grand appétit'};
@@ -299,14 +323,14 @@ function buildShop(){
 const curShopKey=()=>meals.map(m=>m.d.n).join('|')+'#'+people().map(p=>p.portion).join(',');
 function getShop(){const key=curShopKey();if(key!==shopKey){shop=buildShop();shopKey=key}return shop}
 const shopItems=()=>getShop().concat(extras).filter(x=>!x.del);
-const shopText=()=>shopItems().filter(x=>x.on).map(x=>{const q=x.qty.trim();return q&&q!=='à prévoir'?`${x.n} : ${q}`:x.n}).join('\n');
+const shopText=()=>byAisle(shopItems().filter(x=>x.on)).flatMap(([,it])=>it.map(shopLine)).join('\n');
 function shopView(){
-  const items=shopItems(),G=[['l','Légumes'],['f','Féculents'],['p','Protéines'],['x','Autres ingrédients'],['+','Ajouts']];
+  const items=shopItems();
   const li=x=>`<li class="${x.on?'':'off'}"><label><input type="checkbox" data-shop="${x.id}"${x.on?' checked':''}><span>${esc(x.n)}</span></label><input type="text" class="qty" data-sq="${x.id}" value="${esc(x.qty)}" aria-label="Quantité : ${esc(x.n)}"><button class="btn small" data-act="sdel" data-id="${x.id}" aria-label="Retirer ${esc(x.n)}">×</button></li>`;
-  return `<p class="note" style="margin-top:0">Décochez ce que vous avez déjà, corrigez les quantités ou ajoutez des articles : seuls les articles cochés sont exportés.</p>`+
-  G.map(([r,t])=>{const it=items.filter(x=>x.r===r);return it.length?`<h3>${t}</h3><ul>${it.map(li).join('')}</ul>`:''}).join('')+
+  return `<p class="note" style="margin-top:0">Les articles sont classés par rayon. Décochez ce que vous avez déjà, corrigez les quantités ou ajoutez des articles : seuls les articles cochés sont exportés.</p>`+
+  byAisle(items).map(([t,it])=>`<h3>${t}</h3><ul>${it.map(li).join('')}</ul>`).join('')+
   `<div class="row" style="margin-top:14px"><input type="text" id="s-n" placeholder="Article à ajouter" aria-label="Article à ajouter"><input type="text" id="s-q" placeholder="Quantité" aria-label="Quantité de l’article à ajouter" style="max-width:150px"><button class="btn" data-act="sadd">Ajouter</button></div>
-  <h3>Exporter vers Google Keep</h3><p class="note" style="margin:0 0 10px">Copiez la liste, puis dans Google Keep créez une liste à cocher et collez : chaque ligne devient une case. Sur téléphone, « Partager » permet de choisir Keep directement.</p>
+  <h3>Exporter vers Google Keep</h3><p class="note" style="margin:0 0 10px">Copiez la liste (rangée par rayon), puis dans Google Keep créez une liste à cocher et collez : chaque ligne devient une case. Sur téléphone, « Partager » permet de choisir Keep directement.</p>
   <div class="row" style="flex-wrap:wrap"><button class="btn primary" data-act="scopy">Copier la liste</button>${navigator.share?'<button class="btn" data-act="sshare">Partager…</button>':''}<a class="btn" href="https://keep.google.com/" target="_blank" rel="noopener">Ouvrir Google Keep</a><button class="btn" data-act="sreset">Réinitialiser la liste</button></div><p class="ok" role="status" style="margin:8px 0 0">${esc(shopMsg)}</p>`;
 }
 function menuView(){
@@ -331,8 +355,9 @@ function menuView(){
 }
 const defName=()=>'Menu du '+new Date().toLocaleDateString('fr-FR');
 const fmtDate=s=>{const d=new Date(s);return isNaN(d)?'':d.toLocaleString('fr-FR',{dateStyle:'long',timeStyle:'short'})};
-const SHOPG=[['l','Légumes'],['f','Féculents'],['p','Protéines'],['x','Autres ingrédients'],['+','Ajouts']];
-const savedShopText=s=>(s.shop||[]).filter(x=>x.on).map(x=>{const q=String(x.qty||'').trim();return q&&q!=='à prévoir'?`${x.n} : ${q}`:x.n}).join('\n');
+// Liste d’un menu sauvegardé : « on » = à acheter, « got » = coché pendant les courses (déjà dans le panier).
+const savedShopText=s=>byAisle((s.shop||[]).filter(x=>x.on&&!x.got)).flatMap(([,it])=>it.map(shopLine)).join('\n');
+const progText=s=>{const it=(s.shop||[]).filter(x=>x.on),g=it.filter(x=>x.got).length;return it.length?`${g} / ${it.length} article${it.length>1?'s':''} dans le panier`:''};
 async function copyText(t){
   try{await navigator.clipboard.writeText(t);return true}
   catch(_){const ta=document.createElement('textarea');ta.value=t;document.body.appendChild(ta);ta.select();const okc=document.execCommand('copy');ta.remove();return okc}}
@@ -340,19 +365,23 @@ function savedDetail(s){
   const ms=s.meals||[],ss=savedSlots(ms),per=ss.length,nd=Math.ceil(ms.length/per);let out=`<section class="card" id="mdetail"><h2>${esc(s.name)}</h2><p class="note" style="margin:-6px 0 12px">${nd} jour${nd>1?'s':''} · ${esc(slotNames(ss))}</p><div class="days">`;
   for(let j=0;j<nd;j++)out+=`<article class="day"><h3>Jour ${j+1}</h3>`+ms.slice(j*per,j*per+per).map((m,h)=>{const sl=slotOf(m.s||ss[h]),d=slotList(sl.k).find(x=>x.n===m.n)||{ing:m.ing||[]};
     return `<div class="meal"><div class="mh"><span>${sl.l}</span></div><p class="dn">${esc(m.n)}</p>${sl.main&&d.ing.length?bar(d):''}${m.tags&&m.tags.length?`<p class="ds">${m.tags.map(t=>TAGL[t]||t).join(', ')}</p>`:''}${m.ds?`<p class="ds">Dessert : ${esc(m.ds)}</p>`:''}</div>`}).join('')+`</article>`;
-  const items=s.shop||[];
-  out+=`</div><div class="shop" style="margin-top:18px"><h2>Liste de courses</h2><p class="note" style="margin:-6px 0 10px">Pour ${nd} jour${nd>1?'s':''} · ${esc(slotNames(ss))}</p>`+(items.length?SHOPG.map(([r,t])=>{const it=items.filter(x=>x.r===r);return it.length?`<h3>${t}</h3><ul>${it.map(x=>`<li class="${x.on?'':'off'}"><label><span>${esc(x.n)}</span></label><span class="note">${esc(x.qty||'')}</span></li>`).join('')}</ul>`:''}).join(''):'<p class="note">Liste vide.</p>')+
-  `<p class="note" style="margin:10px 0">Les articles barrés étaient décochés au moment de la sauvegarde : ils ne sont pas copiés.</p><div class="row" style="flex-wrap:wrap"><button class="btn primary" data-act="mcopy" data-id="${s.id}">Copier la liste</button><a class="btn" href="https://keep.google.com/" target="_blank" rel="noopener">Ouvrir Google Keep</a><button class="btn" data-act="mreuse" data-id="${s.id}">Reprendre ce menu</button></div></div></section>`;
+  const items=(s.shop||[]).map((x,i)=>({...x,i})),buy=items.filter(x=>x.on),skip=items.filter(x=>!x.on);
+  out+=`</div><div class="shop" style="margin-top:18px"><h2>Liste de courses</h2><p class="note" style="margin:-6px 0 10px">Pour ${nd} jour${nd>1?'s':''} · ${esc(slotNames(ss))}</p>`+
+  (buy.length?`<p class="note" style="margin:0 0 6px">Pendant les courses, cochez chaque article mis dans le panier : il est barré, et la liste est enregistrée pour la retrouver sur un autre appareil.</p><p class="prog" id="mprog" role="status">${progText(s)}</p>`+
+    byAisle(buy).map(([t,it])=>`<h3>${t}</h3><ul>${it.map(x=>`<li class="${x.got?'got':''}"><label><input type="checkbox" data-mchk="${x.i}" data-id="${s.id}"${x.got?' checked':''}><span>${esc(x.n)}</span></label><span class="note">${esc(x.qty||'')}</span></li>`).join('')}</ul>`).join(''):'<p class="note">Liste vide.</p>')+
+  (skip.length?`<p class="note" style="margin:10px 0 0">Déjà à la maison au moment de la sauvegarde, non repris dans la liste : ${esc(skip.map(x=>x.n).join(', '))}.</p>`:'')+
+  `<p class="note" style="margin:10px 0">« Copier la liste » copie les articles qui ne sont pas encore cochés, rangés par rayon.</p><div class="row" style="flex-wrap:wrap"><button class="btn primary" data-act="mcopy" data-id="${s.id}">Copier la liste</button><a class="btn" href="https://keep.google.com/" target="_blank" rel="noopener">Ouvrir Google Keep</a><button class="btn" data-act="mreuse" data-id="${s.id}">Reprendre ce menu</button>${buy.length?`<button class="btn" data-act="muncheck" data-id="${s.id}">Tout décocher</button>`:''}</div><p class="ok" role="status" style="margin:8px 0 0">${esc(savedMsg)}</p></div></section>`;
   return out}
 function savedView(){
   let out=savedErr?`<div class="card alert" role="alert">${esc(savedErr)}</div>`:'';
-  if(savedMsg)out+=`<p class="ok" role="status" style="margin:0 0 12px">${esc(savedMsg)}</p>`;
+  const cur=saved.find(s=>s.id===savedOpen);
+  if(savedMsg&&!cur)out+=`<p class="ok" role="status" style="margin:0 0 12px">${esc(savedMsg)}</p>`;
   if(!saved.length)return out+`<div class="card alert">Aucun menu sauvegardé pour l’instant. Générez un menu dans l’onglet « Menu », puis cliquez sur « Sauvegarder » sous la liste de courses.</div>`;
-  out+=`<section class="card saved"><h2>Menus sauvegardés</h2>`+saved.map(s=>{const ppl=s.people||[],nm=(s.meals||[]).length,nb=(s.shop||[]).filter(x=>x.on).length;
+  out+=`<section class="card saved"><h2>Menus sauvegardés</h2>`+saved.map(s=>{const ppl=s.people||[],nm=(s.meals||[]).length,nb=(s.shop||[]).filter(x=>x.on).length,ng=(s.shop||[]).filter(x=>x.on&&x.got).length;
     const cnt={};ppl.forEach(n=>cnt[n]=(cnt[n]||0)+1);const who=Object.entries(cnt).map(([n,k])=>k>1?`${n} ×${k}`:n).join(', ');
-    const ss=savedSlots(s.meals||[]);const bits=[`${s.days} jour${s.days>1?'s':''} · ${slotNames(ss)} · ${nm} repas`,ppl.length?`${ppl.length} personne${ppl.length>1?'s':''} (${who})`:'',`${nb} article${nb>1?'s':''} à acheter`].filter(Boolean);
+    const ss=savedSlots(s.meals||[]);const bits=[`${s.days} jour${s.days>1?'s':''} · ${slotNames(ss)} · ${nm} repas`,ppl.length?`${ppl.length} personne${ppl.length>1?'s':''} (${who})`:'',`${nb} article${nb>1?'s':''} à acheter`+(ng?` (${ng} déjà dans le panier)`:'')].filter(Boolean);
     return `<div class="prof"><div><strong>${esc(s.name)}</strong><p>Créé le ${esc(fmtDate(s.created_at))}${s.created_by?` par ${esc(s.created_by)}`:''}</p><p>${esc(bits.join(' · '))}</p></div><div><button class="btn small" data-act="mopen" data-id="${s.id}" aria-expanded="${savedOpen===s.id}">${savedOpen===s.id?'Masquer':'Voir'}</button><button class="btn small" data-act="mdel" data-id="${s.id}">${confirmId===s.id?'Confirmer':'Supprimer'}</button></div></div>`}).join('')+`</section>`;
-  const cur=saved.find(s=>s.id===savedOpen);if(cur)out+=savedDetail(cur);
+  if(cur)out+=savedDetail(cur);
   return out}
 function profView(){
   const d=draft;
@@ -476,7 +505,9 @@ document.addEventListener('click',async e=>{
   }
   else if(a==='mopen'){savedOpen=savedOpen===b.dataset.id?null:b.dataset.id;savedMsg='';confirmId=null;render();if(savedOpen)$('#mdetail').scrollIntoView({behavior:'smooth',block:'start'});return}
   else if(a==='mdel'){if(confirmId!==b.dataset.id)confirmId=b.dataset.id;else{const id=b.dataset.id,{error}=await sb.from('menus').delete().eq('id',id);confirmId=null;if(error)savedMsg='Suppression impossible : '+error.message;else{saved=saved.filter(s=>s.id!==id);if(savedOpen===id)savedOpen=null;savedMsg='Menu supprimé.'}}}
-  else if(a==='mcopy'){const s=saved.find(x=>x.id===b.dataset.id),t=s?savedShopText(s):'';if(!t){savedMsg='Aucun article coché dans cette liste.'}else savedMsg=await copyText(t)?'Liste copiée. Collez-la dans une liste à cocher Google Keep.':'Copie impossible dans ce navigateur.'}
+  else if(a==='mcopy'){const s=saved.find(x=>x.id===b.dataset.id),t=s?savedShopText(s):'';if(!t){savedMsg='Tous les articles sont déjà dans le panier.'}else savedMsg=await copyText(t)?'Liste copiée. Collez-la dans une liste à cocher Google Keep.':'Copie impossible dans ce navigateur.'}
+  else if(a==='muncheck'){const s=saved.find(x=>x.id===b.dataset.id);if(!s)return;const prev=s.shop;s.shop=prev.map(x=>{const y={...x};delete y.got;return y});savedMsg='';
+    const {error}=await saveShopState(s);if(error){s.shop=prev;savedMsg='Enregistrement impossible : '+error.message}}
   else if(a==='mreuse'){
     const s=saved.find(x=>x.id===b.dataset.id);if(!s||!profiles.length)return;
     days=s.days;const ss=savedSlots(s.meals);slots=ss;saveO();meals=s.meals.map((m,i)=>{const k=m.s||ss[i%ss.length];return {d:slotList(k).find(d=>d.n===m.n)||mkDish({n:m.n,c:m.c,tags:m.tags||[],alg:m.alg||[],ing:m.ing||[]}),ds:m.ds||'',s:k}});
@@ -506,6 +537,9 @@ document.addEventListener('change',e=>{
   if(t.dataset.slot!==undefined){const k=t.dataset.slot,nx=t.checked?SLOTS.map(x=>x.k).filter(x=>x===k||slots.includes(x)):slots.filter(x=>x!==k);if(!nx.length){t.checked=true;err='Gardez au moins un repas par jour.';render();return}slots=nx;err='';saveO();meals=null;render()}
   else if(t.dataset.alg){const k=t.dataset.alg;draft.alg=t.checked?[...draft.alg,k]:draft.alg.filter(x=>x!==k)}
   else if(t.dataset.shop){const x=getShop().concat(extras).find(x=>x.id===t.dataset.shop);if(x){x.on=t.checked;t.closest('li').classList.toggle('off',!x.on)}}
+  else if(t.dataset.mchk!==undefined){const s=saved.find(x=>x.id===t.dataset.id),x=s&&s.shop[+t.dataset.mchk];if(!x)return;
+    x.got=t.checked;t.closest('li').classList.toggle('got',t.checked);$('#mprog').textContent=progText(s);
+    saveShopState(s).then(({error})=>{if(!error)return;x.got=!t.checked;savedMsg='Coche non enregistrée : '+error.message;render()})}
   else if(t.dataset.ralg){const k=t.dataset.ralg;rd.alg=t.checked?[...rd.alg,k]:rd.alg.filter(x=>x!==k)}
   else if(t.id==='r-cat')rd.cat=t.value;
   else if(t.id==='d-prof'){dprof=t.value;$('#dlist').innerHTML=dishList()}
@@ -518,6 +552,10 @@ document.addEventListener('input',e=>{const t=e.target;
   if(t.dataset.sq){const x=getShop().concat(extras).find(x=>x.id===t.dataset.sq);if(x)x.qty=t.value}
   if(t.id==='r-name')rd.name=t.value;if(t.id==='m-name')menuName=t.value;if(t.id==='r-url')rurl=t.value;if(e.target.id==='d-q'){dq=e.target.value;$('#dlist').innerHTML=dishList()}if(e.target.id==='f-name')draft.name=e.target.value;if(e.target.id==='f-ex')draft.ex=e.target.value});
 document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.id==='r-url')document.querySelector('[data-act=rimport]').click();if(e.key==='Enter'&&(e.target.id==='s-n'||e.target.id==='s-q'))document.querySelector('[data-act=sadd]').click();if(e.key==='Enter'&&e.target.id==='m-name')document.querySelector('[data-act=msave]').click();if(e.key==='Enter'&&e.target.id==='a-pass')document.querySelector('[data-act=auth]').click()});
+// Enregistre l’état des coches d’un menu sauvegardé (colonne « shop »). Les envois sont faits
+// l’un après l’autre pour que le dernier clic soit toujours celui qui reste en base.
+let shopQueue=Promise.resolve();
+function saveShopState(s){const shop=s.shop.map(x=>({...x}));const p=shopQueue.then(()=>sb.from('menus').update({shop}).eq('id',s.id));shopQueue=p.catch(()=>{});return p.then(r=>r||{error:null},e=>({error:{message:String(e&&e.message||e)}}))}
 async function loadRecipes(){const {data,error}=await sb.from('recettes').select('*').order('created_at');if(!error)setMine(data||[])}
 async function loadSaved(){const {data,error}=await sb.from('menus').select('*').order('created_at',{ascending:false});savedErr=error?'Chargement des menus sauvegardés impossible : '+error.message:'';saved=error?[]:(data||[])}
 async function boot(){await Promise.all([loadProfiles(),loadRecipes(),loadSaved()]);tab=profiles.length?'menu':'prof';render()}

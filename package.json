@@ -1,7 +1,7 @@
 {
   "name": "menu-app",
   "private": true,
-  "description": "Vérifications automatiques de l'application Menus équilibrés (page unique index.html)",
+  "description": "Vérifications automatiques de l'application Création de menus (page unique index.html)",
   "scripts": {
     "lint:html": "html-validate index.html",
     "lint:js": "eslint index.html",
