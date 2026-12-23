@@ -1,4 +1,4 @@
 {
   "nodeModulesDir": "none",
-  "workspace": ["./supabase/functions/frigo-photo", "./supabase/functions/jarvis"]
+  "workspace": ["./supabase/functions/frigo-photo"]
 }
