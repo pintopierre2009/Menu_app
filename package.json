@@ -5,7 +5,7 @@
   "scripts": {
     "lint:html": "html-validate index.html jarvis/index.html",
     "lint:js": "eslint index.html jarvis/index.html",
-    "smoke": "node tests/smoke.mjs && node",
+    "smoke": "node tests/smoke.mjs && node tests/jarvis.mjs",
     "check": "npm run lint:html && npm run lint:js && npm run smoke"
   },
   "devDependencies": {
